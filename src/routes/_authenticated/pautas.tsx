@@ -12,6 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Assinatura, ClasseSelect, DocCabecalho, PageTitle } from "@/components/escola";
 import { GuardarDocumento } from "@/components/guardar-documento";
+import { TurmaSelect } from "@/components/turma-select";
 
 export const Route = createFileRoute("/_authenticated/pautas")({
   head: () => ({ meta: [{ title: "Pautas — J. ZYMAR" }, { name: "description", content: "Mini-pautas, pautas trimestrais e final." }] }),
@@ -33,6 +34,7 @@ function Pautas() {
   const [tipo, setTipo] = useState("mini");
   const [classe, setClasse] = useState("1");
   const [disc, setDisc] = useState("");
+  const [turma, setTurma] = useState("");
   const [tri, setTri] = useState("1");
   const { data: inst } = useInstituicao();
   const { data: disciplinas = [] } = useDisciplinas(classe);
@@ -44,7 +46,9 @@ function Pautas() {
     queryFn: async () => (await supabase.from("teacher_assignments").select("subject_id,turmas, subjects(classe)").eq("user_id", me?.id ?? "")).data ?? [],
   });
   const podeVerClasse = !me?.isProfessor || me?.isStaff || atribuicoes.some((a) => a.subjects?.classe === classe);
-  const alunosVisiveis = !me?.isProfessor || me?.isStaff ? alunos : alunos.filter((aluno) => atribuicoes.some((a) => a.subjects?.classe === classe && (!a.turmas?.length || a.turmas.includes(aluno.turma))));
+  const turmasPermitidas = Array.from(new Set(alunos.filter((aluno) => !me?.isProfessor || me?.isStaff || atribuicoes.some((a) => a.subjects?.classe === classe && a.subject_id && (!a.turmas?.length || a.turmas.includes(aluno.turma)))).map((aluno) => aluno.turma))).sort();
+  const alunosDaTurma = alunos.filter((aluno) => turma === "todas" || (!!turma && aluno.turma === turma));
+  const alunosVisiveis = alunosDaTurma.filter((aluno) => !me?.isProfessor || me?.isStaff || atribuicoes.some((a) => a.subjects?.classe === classe && (!a.turmas?.length || a.turmas.includes(aluno.turma))));
   const disciplinasMini = !me?.isProfessor || me?.isStaff ? disciplinas : disciplinas.filter((d) => atribuicoes.some((a) => a.subject_id === d.id));
   const disciplinasVisiveis = !me?.isProfessor || me?.isStaff ? disciplinas : disciplinasMini;
   const notasDe = (aid: number, sid: string) => notas.filter((n) => n.student_id === aid && n.subject_id === sid);
@@ -75,13 +79,14 @@ function Pautas() {
         <Tabs value={tipo} onValueChange={setTipo}>
           <TabsList><TabsTrigger value="mini">Mini-Pauta</TabsTrigger><TabsTrigger value="tri">Trimestral</TabsTrigger><TabsTrigger value="final">Final</TabsTrigger></TabsList>
         </Tabs>
-        <ClasseSelect value={classe} onChange={(v) => { setClasse(v); setDisc(""); }} />
+        <ClasseSelect value={classe} onChange={(v) => { setClasse(v); setDisc(""); setTurma(""); }} />
         {tipo === "mini" && (
           <Select value={disc} onValueChange={setDisc}>
             <SelectTrigger className="w-52"><SelectValue placeholder="Disciplina" /></SelectTrigger>
             <SelectContent>{disciplinasMini.map((d) => <SelectItem key={d.id} value={d.id}>{d.nome}</SelectItem>)}</SelectContent>
           </Select>
         )}
+        {podeVerClasse && <TurmaSelect alunos={alunos.filter((a) => turmasPermitidas.includes(a.turma))} value={turma} onChange={setTurma} />}
         {tipo === "tri" && (
           <Select value={tri} onValueChange={setTri}>
             <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
@@ -92,10 +97,10 @@ function Pautas() {
         {me?.isStaff && <GuardarDocumento nome={nomeImpressao} disabled={tipo === "mini" && !disciplina} />}
       </PageTitle>
 
-      {!podeVerClasse ? <p className="text-muted-foreground">Esta classe não pertence ao ciclo das suas disciplinas.</p> : tipo === "mini" && !disciplina ? <p className="text-muted-foreground">Escolha a disciplina.</p> : (
+      {!podeVerClasse ? <p className="text-muted-foreground">Esta classe não pertence ao ciclo das suas disciplinas.</p> : tipo === "mini" && !disciplina ? <p className="text-muted-foreground">Escolha a disciplina.</p> : tipo === "mini" && (!turma || turma === "todas") ? <p className="text-muted-foreground">Escolha a turma específica para gerar a Mini-Pauta.</p> : !turma ? <p className="text-muted-foreground">Escolha a turma para visualizar a pauta.</p> : (
         <div className="print-area overflow-auto">
           <div className={`doc mx-auto shadow ${tipo === "mini" ? "doc-a4 mini-pauta" : "doc-a3"}`}>
-            <DocCabecalho inst={inst} titulo={titulo} sub={sub} />
+            <DocCabecalho inst={inst} titulo={titulo} sub={`${sub}${turma && turma !== "todas" ? ` · Turma ${turma}` : " · Todas as turmas"}`} />
             <table>
               {tipo === "mini" && disciplina && (
                 <>
