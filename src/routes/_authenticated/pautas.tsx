@@ -42,15 +42,24 @@ function Pautas() {
   const { data: notas = [] } = useNotasClasse(classe);
   const { data: atribuicoes = [] } = useQuery({
     queryKey: ["atribuicoes-pautas", me?.id],
-    enabled: !!me?.isProfessor,
-    queryFn: async () => (await supabase.from("teacher_assignments").select("subject_id,turmas, subjects(classe)").eq("user_id", me?.id ?? "")).data ?? [],
+    enabled: !!me?.id,
+    queryFn: async () => (await supabase.from("teacher_assignments").select("subject_id,user_id,turmas, subjects(classe)")).data ?? [],
   });
   const podeVerClasse = !me?.isProfessor || me?.isStaff || atribuicoes.some((a) => a.subjects?.classe === classe);
   const turmasPermitidas = Array.from(new Set(alunos.filter((aluno) => !me?.isProfessor || me?.isStaff || atribuicoes.some((a) => a.subjects?.classe === classe && a.subject_id && (!a.turmas?.length || a.turmas.includes(aluno.turma)))).map((aluno) => aluno.turma))).sort();
   const alunosDaTurma = alunos.filter((aluno) => turma === "todas" || (!!turma && aluno.turma === turma));
-  const alunosVisiveis = alunosDaTurma.filter((aluno) => !me?.isProfessor || me?.isStaff || atribuicoes.some((a) => a.subjects?.classe === classe && (!a.turmas?.length || a.turmas.includes(aluno.turma))));
+  const alunosVisiveis = alunosDaTurma.filter((aluno) => !me?.isProfessor || me?.isStaff || atribuicoes.some((a) => a.subjects?.classe === classe && (tipo !== "mini" || a.subject_id === disc) && (!a.turmas?.length || a.turmas.includes(aluno.turma))));
   const disciplinasMini = !me?.isProfessor || me?.isStaff ? disciplinas : disciplinas.filter((d) => atribuicoes.some((a) => a.subject_id === d.id));
   const disciplinasVisiveis = !me?.isProfessor || me?.isStaff ? disciplinas : disciplinasMini;
+  const atribuicaoMini = atribuicoes.find((a) => a.subject_id === disc && a.subjects?.classe === classe && (!a.turmas?.length || a.turmas.includes(turma)));
+  const { data: professorAtribuido } = useQuery({
+    queryKey: ["professor-pauta-mini", disc, turma, atribuicaoMini?.user_id],
+    enabled: tipo === "mini" && !!disc && !!turma && turma !== "todas" && !!atribuicaoMini?.user_id,
+    queryFn: async () => {
+      const { data } = await supabase.from("profiles").select("nome").eq("id", atribuicaoMini?.user_id ?? "").maybeSingle();
+      return data?.nome ?? "";
+    },
+  });
   const notasDe = (aid: number, sid: string) => notas.filter((n) => n.student_id === aid && n.subject_id === sid);
   const nt = (aid: number, sid: string, t: number) => notas.find((n) => n.student_id === aid && n.subject_id === sid && n.trimestre === t);
   const qual = isQualitativa(classe);
@@ -100,7 +109,7 @@ function Pautas() {
       {!podeVerClasse ? <p className="text-muted-foreground">Esta classe não pertence ao ciclo das suas disciplinas.</p> : tipo === "mini" && !disciplina ? <p className="text-muted-foreground">Escolha a disciplina.</p> : tipo === "mini" && (!turma || turma === "todas") ? <p className="text-muted-foreground">Escolha a turma específica para gerar a Mini-Pauta.</p> : !turma ? <p className="text-muted-foreground">Escolha a turma para visualizar a pauta.</p> : (
         <div className="print-area overflow-auto">
           <div className={`doc mx-auto shadow ${tipo === "mini" ? "doc-a4 mini-pauta" : "doc-a3"}`}>
-            <DocCabecalho inst={inst} titulo={titulo} sub={`${sub}${turma && turma !== "todas" ? ` · Turma ${turma}` : " · Todas as turmas"}`} />
+            <DocCabecalho inst={inst} titulo={titulo} sub={`${sub}${turma && turma !== "todas" ? ` · Turma ${turma}` : " · Todas as turmas"}${tipo === "mini" ? ` · Professor: ${professorAtribuido ?? ""}` : ""}`} />
             <table>
               {tipo === "mini" && disciplina && (
                 <>
