@@ -46,7 +46,7 @@ function Pautas() {
     queryFn: async () => (await supabase.from("teacher_assignments").select("subject_id,user_id,turmas, subjects(classe)")).data ?? [],
   });
   const podeVerClasse = !me?.isProfessor || me?.isStaff || atribuicoes.some((a) => a.subjects?.classe === classe);
-  const turmasPermitidas = Array.from(new Set(alunos.filter((aluno) => !me?.isProfessor || me?.isStaff || atribuicoes.some((a) => a.subjects?.classe === classe && a.subject_id && (!a.turmas?.length || a.turmas.includes(aluno.turma)))).map((aluno) => aluno.turma))).sort();
+  const turmasPermitidas = Array.from(new Set(alunos.filter((aluno) => !me?.isProfessor || me?.isStaff || atribuicoes.some((a) => a.subjects?.classe === classe && (tipo !== "mini" || a.subject_id === disc) && (!a.turmas?.length || a.turmas.includes(aluno.turma)))).map((aluno) => aluno.turma))).sort();
   const alunosDaTurma = alunos.filter((aluno) => turma === "todas" || (!!turma && aluno.turma === turma));
   const alunosVisiveis = alunosDaTurma.filter((aluno) => !me?.isProfessor || me?.isStaff || atribuicoes.some((a) => a.subjects?.classe === classe && (tipo !== "mini" || a.subject_id === disc) && (!a.turmas?.length || a.turmas.includes(aluno.turma))));
   const disciplinasMini = !me?.isProfessor || me?.isStaff ? disciplinas : disciplinas.filter((d) => atribuicoes.some((a) => a.subject_id === d.id));
