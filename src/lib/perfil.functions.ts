@@ -18,12 +18,13 @@ export const guardarMeuPerfil = createServerFn({ method: "POST" })
       : digits.length === 9 ? `+244${digits}` : `+${digits}`;
     if (!/^\+[1-9]\d{7,14}$/.test(telefone)) throw new Error("Número de telefone inválido.");
 
-    const { data: before, error: readError } = await context.supabase
-      .from("profiles").select("nome, telefone, email, account_code")
+    const profiles = context.supabase.from("profiles") as any;
+    const { data: before, error: readError } = await profiles
+      .select("nome, telefone, email, account_code")
       .eq("id", context.userId).maybeSingle();
     if (readError || !before) throw new Error("Não foi possível carregar o perfil.");
 
-    const { error: profileError } = await context.supabase.from("profiles")
+    const { error: profileError } = await profiles
       .update({
         nome: data.nome,
         telefone,
@@ -36,7 +37,7 @@ export const guardarMeuPerfil = createServerFn({ method: "POST" })
     if (data.novaPalavraPasse) authChanges.password = data.novaPalavraPasse;
     const { error: authError } = await context.supabase.auth.updateUser(authChanges);
     if (authError) {
-      const { error: rollbackError } = await context.supabase.from("profiles")
+      const { error: rollbackError } = await profiles
         .update({ nome: before.nome, telefone: before.telefone, email: before.email })
         .eq("id", context.userId);
       if (rollbackError) throw new Error("A autenticação recusou a alteração e não foi possível reverter os dados do perfil. Contacte o ADM.");
