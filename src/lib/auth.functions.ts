@@ -20,7 +20,7 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const profiles = supabaseAdmin.from("profiles") as any;
     let accountId: string | null = null;
-    let phoneIsValidated = false;
+    let profilePhone: string | null = null;
 
     if (isPhone) {
       const wanted = normalizarTelefone(identifier);
@@ -53,16 +53,17 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
         throw new Error("Este telefone está associado a mais de uma conta. Inicie sessão com o identificador único (ID-...).");
       }
       accountId = matches.length === 1 ? matches[0].id : null;
-      phoneIsValidated = matches.length === 1 && matches[0].telefone_status === "VALIDADO";
+      profilePhone = matches.length === 1 ? matches[0].telefone : null;
     } else {
       const query = isCode
-        ? profiles.select("id").eq("account_code", identifier.toUpperCase())
-        : profiles.select("id").eq("email", identifier.toLowerCase());
+        ? profiles.select("id, telefone").eq("account_code", identifier.toUpperCase())
+        : profiles.select("id, telefone").eq("email", identifier.toLowerCase());
       const { data: matches, error } = await query.limit(2);
       if (error || !matches || matches.length !== 1) {
         throw new Error("Identificador ou palavra-passe incorrectos.");
       }
       accountId = matches[0].id;
+      profilePhone = matches[0].telefone ?? null;
     }
 
     if (!accountId) throw new Error("Identificador ou palavra-passe incorrectos.");
@@ -71,15 +72,19 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     const user = userResult?.user;
     if (userError || !user) throw new Error("Identificador ou palavra-passe incorrectos.");
 
-    // Um telefone guardado apenas no perfil ainda não prova titularidade.
-    // O login por telefone só é permitido quando já existe no Supabase Auth.
-    if (isPhone && (!phoneIsValidated || !user.phone)) {
+    // Só usamos telefone se o Auth o marcar como confirmado e ele coincidir
+    // com o contacto guardado no perfil. Preserva números antigos já confirmados.
+    const phoneMatchesProfile = !!user.phone && !!profilePhone
+      && normalizarTelefone(user.phone) === normalizarTelefone(profilePhone);
+    const phoneCanAuthenticate = !!user.phone_confirmed_at && phoneMatchesProfile;
+
+    if (isPhone && !phoneCanAuthenticate) {
       throw new Error("Telefone ainda não validado pelo ADM. Utilize o email ou o identificador ID-.");
     }
 
-    // Mantém as credenciais nativas existentes; o telefone/ID apenas localiza a conta.
-    const credentials = user.phone
-      ? { phone: user.phone, password: data.password }
+    // O identificador localiza a conta; a palavra-passe continua a ser verificada pelo Auth.
+    const credentials = phoneCanAuthenticate
+      ? { phone: user.phone!, password: data.password }
       : user.email
         ? { email: user.email, password: data.password }
         : null;
