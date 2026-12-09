@@ -19,7 +19,9 @@ BEGIN
   UPDATE public.profiles
   SET
     telefone = COALESCE(NULLIF(pg_catalog.btrim(NEW.raw_user_meta_data->>'telefone'), ''), telefone),
-    email = NULLIF(pg_catalog.btrim(NEW.raw_user_meta_data->>'email_contacto'), '')
+    email = CASE WHEN NEW.raw_user_meta_data ? 'email_contacto'
+      THEN NULLIF(pg_catalog.btrim(NEW.raw_user_meta_data->>'email_contacto'), '')
+      ELSE email END
   WHERE id = NEW.id;
   RETURN NEW;
 END;
