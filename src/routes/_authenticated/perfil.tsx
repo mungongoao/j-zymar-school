@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useMe } from "@/lib/dados";
 import { guardarMeuPerfil } from "@/lib/perfil.functions";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/_authenticated/perfil")({
 function Perfil() {
   const { data: me, isLoading } = useMe();
   const qc = useQueryClient();
-  const profile = me?.profile as (Record<string, unknown> & { nome?: string; email?: string | null; telefone?: string | null; account_code?: string }) | undefined;
+  const profile = me?.profile as (Record<string, unknown> & { nome?: string; email?: string | null; telefone?: string | null; telefone_status?: string | null; account_code?: string }) | undefined;
   const [nome, setNome] = useState("");
   const [telefone, setTelefone] = useState("");
   const [email, setEmail] = useState("");
@@ -64,7 +65,10 @@ function Perfil() {
         <CardContent>
           <form onSubmit={guardar} className="space-y-4">
             <div><Label>Nome completo</Label><Input required minLength={3} maxLength={100} value={nome} onChange={(e) => setNome(e.target.value)} /></div>
-            <div><Label>Telefone</Label><Input type="tel" required value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="+244 9XX XXX XXX" /></div>
+            <div><Label>Telefone</Label><Input type="tel" required value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="+244 9XX XXX XXX" />
+              <div className="mt-2 flex items-center gap-2 text-sm"><span className="text-muted-foreground">Validação:</span><Badge variant={profile.telefone_status === "VALIDADO" ? "default" : "secondary"}>{profile.telefone_status === "VALIDADO" ? "VALIDADO" : "PENDENTE"}</Badge></div>
+              <p className="mt-1 text-xs text-muted-foreground">O número só fica activo para iniciar sessão depois de ser validado por um ADM autorizado.</p>
+            </div>
             <div><Label>Email (opcional)</Label><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
             <div className="rounded-md border bg-muted/40 p-3">
               <Label>Identificador único da conta</Label>
