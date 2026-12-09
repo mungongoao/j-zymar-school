@@ -69,6 +69,12 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     const user = userResult?.user;
     if (userError || !user) throw new Error("Identificador ou palavra-passe incorrectos.");
 
+    // Um telefone guardado apenas no perfil ainda não prova titularidade.
+    // O login por telefone só é permitido quando já existe no Supabase Auth.
+    if (isPhone && !user.phone) {
+      throw new Error("Telefone ainda não validado pelo ADM. Utilize o email ou o identificador ID-.");
+    }
+
     // Mantém as credenciais nativas existentes; o telefone/ID apenas localiza a conta.
     const credentials = user.phone
       ? { phone: user.phone, password: data.password }
