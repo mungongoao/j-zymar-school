@@ -20,6 +20,7 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const profiles = supabaseAdmin.from("profiles") as any;
     let accountId: string | null = null;
+    let phoneIsValidated = false;
 
     if (isPhone) {
       const wanted = normalizarTelefone(identifier);
@@ -52,6 +53,7 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
         throw new Error("Este telefone está associado a mais de uma conta. Inicie sessão com o identificador único (ID-...).");
       }
       accountId = matches.length === 1 ? matches[0].id : null;
+      phoneIsValidated = matches.length === 1 && matches[0].telefone_status === "VALIDADO";
     } else {
       const query = isCode
         ? profiles.select("id").eq("account_code", identifier.toUpperCase())
@@ -71,7 +73,7 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
 
     // Um telefone guardado apenas no perfil ainda não prova titularidade.
     // O login por telefone só é permitido quando já existe no Supabase Auth.
-    if (isPhone && (matches[0]?.telefone_status !== "VALIDADO" || !user.phone)) {
+    if (isPhone && (!phoneIsValidated || !user.phone)) {
       throw new Error("Telefone ainda não validado pelo ADM. Utilize o email ou o identificador ID-.");
     }
 
