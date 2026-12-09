@@ -18,27 +18,30 @@ export const guardarMeuPerfil = createServerFn({ method: "POST" })
       : digits.length === 9 ? `+244${digits}` : `+${digits}`;
     if (!/^\+[1-9]\d{7,14}$/.test(telefone)) throw new Error("Número de telefone inválido.");
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const authChanges: { phone: string; phone_confirm: boolean; password?: string } = {
-      phone: telefone,
-      phone_confirm: true,
-    };
-    if (data.novaPalavraPasse) authChanges.password = data.novaPalavraPasse;
+    const { data: before, error: readError } = await context.supabase
+      .from("profiles").select("nome, telefone, email, account_code")
+      .eq("id", context.userId).maybeSingle();
+    if (readError || !before) throw new Error("Não foi possível carregar o perfil.");
 
-    const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(context.userId, authChanges);
-    if (authError) throw new Error(authError.message);
-
-    const profiles = supabaseAdmin.from("profiles") as any;
-    const { data: profile, error: profileError } = await profiles
+    const { error: profileError } = await context.supabase.from("profiles")
       .update({
         nome: data.nome,
         telefone,
         email: data.email.trim().toLowerCase() || null,
       })
-      .eq("id", context.userId)
-      .select("account_code")
-      .maybeSingle();
-    if (profileError || !profile) throw new Error(profileError?.message || "Não foi possível actualizar o perfil.");
+      .eq("id", context.userId);
+    if (profileError) throw new Error(profileError.message);
 
-    return { ok: true, accountCode: profile.account_code as string };
+    const authChanges: { phone: string; password?: string } = { phone: telefone };
+    if (data.novaPalavraPasse) authChanges.password = data.novaPalavraPasse;
+    const { error: authError } = await context.supabase.auth.updateUser(authChanges);
+    if (authError) {
+      const { error: rollbackError } = await context.supabase.from("profiles")
+        .update({ nome: before.nome, telefone: before.telefone, email: before.email })
+        .eq("id", context.userId);
+      if (rollbackError) throw new Error("A autenticação recusou a alteração e não foi possível reverter os dados do perfil. Contacte o ADM.");
+      throw new Error(authError.message);
+    }
+
+    return { ok: true, accountCode: before.account_code as string };
   });
