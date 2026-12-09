@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 function normalizarTelefone(valor: string) {
-  const digits = valor.trim().replace(/\\D/g, "");
+  const digits = valor.trim().replace(/\D/g, "");
   return digits.startsWith("244") ? digits.slice(3) : digits;
 }
 
@@ -23,11 +23,31 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
 
     if (isPhone) {
       const wanted = normalizarTelefone(identifier);
-      const { data: rows, error } = await profiles.select("id, telefone").not("telefone", "is", null);
-      if (error) throw new Error("Não foi possível validar o telefone.");
-      const matches = (rows ?? []).filter((row: { id: string; telefone: string | null }) =>
-        row.telefone && normalizarTelefone(row.telefone) === wanted
-      );
+      if (wanted.length < 9) {
+        throw new Error("Identificador ou palavra-passe incorrectos.");
+      }
+
+      // Paginar para não ignorar contas além do limite padrão do PostgREST.
+      const pageSize = 1000;
+      let offset = 0;
+      const matches: Array<{ id: string; telefone: string | null }> = [];
+      while (true) {
+        const { data: rows, error } = await profiles
+          .select("id, telefone")
+          .not("telefone", "is", null)
+          .range(offset, offset + pageSize - 1);
+        if (error) throw new Error("Não foi possível validar o telefone.");
+
+        for (const row of rows ?? []) {
+          if (row.telefone && normalizarTelefone(row.telefone) === wanted) {
+            matches.push(row);
+            if (matches.length > 1) break;
+          }
+        }
+        if (matches.length > 1 || !rows || rows.length < pageSize) break;
+        offset += pageSize;
+      }
+
       if (matches.length > 1) {
         throw new Error("Este telefone está associado a mais de uma conta. Inicie sessão com o identificador único (ID-...).");
       }
@@ -49,12 +69,13 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     const user = userResult?.user;
     if (userError || !user) throw new Error("Identificador ou palavra-passe incorrectos.");
 
+    // Mantém as credenciais nativas existentes; o telefone/ID apenas localiza a conta.
     const credentials = user.phone
       ? { phone: user.phone, password: data.password }
       : user.email
         ? { email: user.email, password: data.password }
         : null;
-    if (!credentials) throw new Error("Identificador ou palavra-passe incorrectos.");
+    if (!credentials) throw new Error("Esta conta não tem uma credencial de autenticação compatível.");
 
     const url = process.env["SUPABASE_URL"];
     const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
