@@ -114,7 +114,24 @@ function AuthPage() {
       if (error) throw error;
       if (signup.session) {
         await supabase.rpc("set_own_gender", { _genero: genero });
-        toast.success("Conta criada. Aguarde a credenciação do ADM.");
+        let accountCode: string | null = null;
+        if (signup.user?.id) {
+          try {
+            const profiles = supabase.from("profiles") as any;
+            const { data: profile } = await profiles
+              .select("account_code")
+              .eq("id", signup.user.id)
+              .maybeSingle();
+            accountCode = profile?.account_code ?? null;
+          } catch {
+            // A criação da conta não deve falhar se a leitura do código estiver indisponível.
+          }
+        }
+        if (accountCode) {
+          toast.success(`Conta criada. O teu identificador único é ${accountCode}. Guarda-o para futuros acessos. Aguarde a credenciação do ADM.`);
+        } else {
+          toast.success("Conta criada. Aguarde a credenciação do ADM. O identificador único ficará disponível após a migração.");
+        }
       } else {
         toast.error("O Supabase ainda exige confirmação do telefone. Para este registo sem SMS, o ADM deve desactivar a confirmação de telefone nas definições de Auth.");
       }
