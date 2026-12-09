@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 export const entrarComIdentificador = createServerFn({ method: "POST" })
@@ -35,8 +36,14 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
         : null;
     if (!credentials) throw new Error("Identificador ou palavra-passe incorrectos.");
 
+    const url = process.env["SUPABASE_URL"];
+    const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
+    if (!url || !key) throw new Error("Configuração de autenticação indisponível.");
+    const authClient = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
     const { data: authResult, error: authError } =
-      await supabaseAdmin.auth.signInWithPassword(credentials);
+      await authClient.auth.signInWithPassword(credentials);
     if (authError || !authResult.session) {
       throw new Error("Identificador ou palavra-passe incorrectos.");
     }
