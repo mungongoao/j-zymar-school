@@ -7,6 +7,7 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS account_code text
     NOT NULL DEFAULT ('ID-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)));
 ALTER TABLE public.profiles ALTER COLUMN email DROP NOT NULL;
+ALTER TABLE public.profiles ALTER COLUMN account_code SET DEFAULT ('ID-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16)));
 CREATE UNIQUE INDEX IF NOT EXISTS profiles_account_code_uidx ON public.profiles (account_code);
 
 -- O trigger de perfil existente corre primeiro; este sincroniza apenas os
