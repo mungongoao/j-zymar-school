@@ -30,10 +30,10 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
       // Paginar para não ignorar contas além do limite padrão do PostgREST.
       const pageSize = 1000;
       let offset = 0;
-      const matches: Array<{ id: string; telefone: string | null }> = [];
+      const matches: Array<{ id: string; telefone: string | null; telefone_status: string | null }> = [];
       while (true) {
         const { data: rows, error } = await profiles
-          .select("id, telefone")
+          .select("id, telefone, telefone_status")
           .not("telefone", "is", null)
           .range(offset, offset + pageSize - 1);
         if (error) throw new Error("Não foi possível validar o telefone.");
@@ -71,7 +71,7 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
 
     // Um telefone guardado apenas no perfil ainda não prova titularidade.
     // O login por telefone só é permitido quando já existe no Supabase Auth.
-    if (isPhone && !user.phone) {
+    if (isPhone && (matches[0]?.telefone_status !== "VALIDADO" || !user.phone)) {
       throw new Error("Telefone ainda não validado pelo ADM. Utilize o email ou o identificador ID-.");
     }
 
