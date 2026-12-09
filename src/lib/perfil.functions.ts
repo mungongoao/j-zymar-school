@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 function normalizarTelefone(valor: string) {
-  const digits = valor.trim().replace(/\\D/g, "");
+  const digits = valor.trim().replace(/\D/g, "");
   return digits.startsWith("244") ? digits.slice(3) : digits;
 }
 
@@ -17,11 +17,11 @@ export const guardarMeuPerfil = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data, context }) => {
     const raw = data.telefone.trim();
-    const digits = raw.replace(/\\D/g, "");
+    const digits = raw.replace(/\D/g, "");
     const telefone = raw.startsWith("+") ? `+${digits}`
       : digits.startsWith("244") ? `+${digits}`
       : digits.length === 9 ? `+244${digits}` : `+${digits}`;
-    if (!/^\\+[1-9]\\d{7,14}$/.test(telefone)) throw new Error("Número de telefone inválido.");
+    if (!/^\+[1-9]\d{7,14}$/.test(telefone)) throw new Error("Número de telefone inválido.");
 
     // A identidade vem exclusivamente do JWT validado pelo middleware.
     // O service role é usado apenas no servidor e a linha é sempre limitada ao próprio userId.
