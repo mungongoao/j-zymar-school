@@ -7,7 +7,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { MessageCircle } from "lucide-react";
 import { TeacherUsageTimer } from "@/components/teacher-usage-timer";
 import {
-  LayoutDashboard, Settings, BookOpen, UserPlus, ListOrdered, PenLine, Table2, FileText, Users, LogOut, TrendingUp, BarChart3, Trash2,
+  LayoutDashboard, Settings, BookOpen, UserPlus, ListOrdered, PenLine, Table2, FileText, Users, LogOut, TrendingUp, BarChart3, Trash2, UserCircle,
 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -65,6 +65,7 @@ function Layout() {
 
   const links = [
     { to: "/painel", label: "Painel", icon: LayoutDashboard, show: !me.isEncarregado },
+    { to: "/perfil", label: "O meu perfil", icon: UserCircle, show: true },
     { to: "/aproveitamento", label: "Aproveitamento", icon: TrendingUp, show: me.isEncarregado },
     { to: "/configuracoes", label: "Instituição", icon: Settings, show: me.isAdmin },
     { to: "/disciplinas", label: "Disciplinas", icon: BookOpen, show: me.isStaff },
