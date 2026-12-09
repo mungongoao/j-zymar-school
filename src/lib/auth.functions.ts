@@ -21,6 +21,7 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     const profiles = supabaseAdmin.from("profiles") as any;
     let accountId: string | null = null;
     let profilePhone: string | null = null;
+    let profilePhoneStatus: string | null = null;
 
     if (isPhone) {
       const wanted = normalizarTelefone(identifier);
@@ -54,16 +55,18 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
       }
       accountId = matches.length === 1 ? matches[0].id : null;
       profilePhone = matches.length === 1 ? matches[0].telefone : null;
+      profilePhoneStatus = matches.length === 1 ? matches[0].telefone_status : null;
     } else {
       const query = isCode
-        ? profiles.select("id, telefone").eq("account_code", identifier.toUpperCase())
-        : profiles.select("id, telefone").eq("email", identifier.toLowerCase());
+        ? profiles.select("id, telefone, telefone_status").eq("account_code", identifier.toUpperCase())
+        : profiles.select("id, telefone, telefone_status").eq("email", identifier.toLowerCase());
       const { data: matches, error } = await query.limit(2);
       if (error || !matches || matches.length !== 1) {
         throw new Error("Identificador ou palavra-passe incorrectos.");
       }
       accountId = matches[0].id;
       profilePhone = matches[0].telefone ?? null;
+      profilePhoneStatus = matches[0].telefone_status ?? null;
     }
 
     if (!accountId) throw new Error("Identificador ou palavra-passe incorrectos.");
@@ -72,11 +75,12 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     const user = userResult?.user;
     if (userError || !user) throw new Error("Identificador ou palavra-passe incorrectos.");
 
-    // Só usamos telefone se o Auth o marcar como confirmado e ele coincidir
-    // com o contacto guardado no perfil. Preserva números antigos já confirmados.
+    // O telefone só autentica quando o Auth o confirma, coincide com o perfil
+    // e o estado foi validado pelo ADM (ou preservado como legado confirmado via migração).
     const phoneMatchesProfile = !!user.phone && !!profilePhone
       && normalizarTelefone(user.phone) === normalizarTelefone(profilePhone);
-    const phoneCanAuthenticate = !!user.phone_confirmed_at && phoneMatchesProfile;
+    const phoneCanAuthenticate = !!user.phone_confirmed_at
+      && phoneMatchesProfile && profilePhoneStatus === "VALIDADO";
 
     if (isPhone && !phoneCanAuthenticate) {
       throw new Error("Telefone ainda não validado pelo ADM. Utilize o email ou o identificador ID-.");
