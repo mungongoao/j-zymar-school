@@ -28,13 +28,11 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     const user = userResult?.user;
     if (userError || !user) throw new Error("Identificador ou palavra-passe incorrectos.");
 
-    const credentials = isEmail && user.email
-      ? { email: user.email, password: data.password }
-      : user.phone
-        ? { phone: user.phone, password: data.password }
-        : user.email
-          ? { email: user.email, password: data.password }
-          : null;
+    const credentials = user.phone
+      ? { phone: user.phone, password: data.password }
+      : user.email
+        ? { email: user.email, password: data.password }
+        : null;
     if (!credentials) throw new Error("Identificador ou palavra-passe incorrectos.");
 
     const { data: authResult, error: authError } =
