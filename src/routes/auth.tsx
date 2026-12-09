@@ -26,16 +26,27 @@ export const Route = createFileRoute("/auth")({
 
 const registoSchema = z.object({
   nome: z.string().trim().min(3, "Nome demasiado curto").max(100),
-  email: z.string().trim().email("Email inválido").max(255),
+  email: z.string().trim().email("Email inválido").max(255).or(z.literal("")).optional(),
+  telefone: z.string().trim().min(9, "Introduza um telefone válido").max(20),
   senha: z.string().min(8, "A palavra-passe deve ter pelo menos 8 caracteres").max(72),
 });
+
+function normalizarTelefone(valor: string) {
+  const limpo = valor.trim().replace(/[^0-9+]/g, "");
+  if (limpo.startsWith("+")) return limpo;
+  const digitos = limpo.replace(/\D/g, "");
+  if (digitos.startsWith("244")) return `+${digitos}`;
+  return digitos.length === 9 ? `+244${digitos}` : `+${digitos}`;
+}
 
 function AuthPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState("");
+  const [identificador, setIdentificador] = useState("");
   const [senha, setSenha] = useState("");
   const [nome, setNome] = useState("");
+  const [telefone, setTelefone] = useState("");
   const [cargo, setCargo] = useState("professor");
   const [genero, setGenero] = useState("M");
   const [aba, setAba] = useState("entrar");
@@ -71,28 +82,52 @@ function AuthPage() {
   }
 
   async function entrar(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password: senha });
-    setLoading(false);
-    if (error) return void toast.error("Email ou palavra-passe incorrectos.");
-    navigate({ to: "/painel" });
+    e.preventDefault(); setLoading(true);
+    try {
+      const valor = identificador.trim();
+      if (/^ID-[A-F0-9]{16}$/i.test(valor)) {
+        const { entrarComCodigo } = await import("@/lib/auth.functions");
+        const tokens = await entrarComCodigo({ data: { identifier: valor, password: senha } });
+        const { error } = await supabase.auth.setSession(tokens);
+        if (error) throw error;
+      } else {
+        const credentials = valor.includes("@")
+          ? { email: valor, password: senha }
+          : { phone: normalizarTelefone(valor), password: senha };
+        const { error } = await supabase.auth.signInWithPassword(credentials);
+        if (error) throw error;
+      }
+      navigate({ to: "/painel", replace: true });
+    } catch {
+      toast.error("Identificador, telefone/email ou palavra-passe incorrectos.");
+    } finally { setLoading(false); }
   }
 
   async function registar(e: React.FormEvent) {
     e.preventDefault();
-    const p = registoSchema.safeParse({ nome, email, senha });
+    const p = registoSchema.safeParse({ nome, email, telefone, senha });
     if (!p.success) return void toast.error(p.error.issues[0]?.message);
     setLoading(true);
-    const { data: signup, error } = await supabase.auth.signUp({
-      email: p.data.email,
-      password: p.data.senha,
-      options: { emailRedirectTo: window.location.origin + "/auth", data: { nome: p.data.nome, cargo, genero } },
-    });
-    setLoading(false);
-    if (error) return void toast.error(error.message);
-    if (signup.session) await supabase.rpc("set_own_gender", { _genero: genero });
-    toast.success("Registo feito. Confirme o seu email e aguarde a credenciação.");
+    try {
+      const { data: signup, error } = await supabase.auth.signUp({
+        phone: normalizarTelefone(p.data.telefone),
+        password: p.data.senha,
+        options: { data: {
+          nome: p.data.nome, cargo, genero,
+          telefone: normalizarTelefone(p.data.telefone),
+          email_contacto: p.data.email?.trim() || null,
+        } },
+      });
+      if (error) throw error;
+      if (signup.session) {
+        await supabase.rpc("set_own_gender", { _genero: genero });
+        toast.success("Conta criada. Aguarde a credenciação do ADM.");
+      } else {
+        toast.error("O Supabase ainda exige confirmação do telefone. Para este registo sem SMS, o ADM deve desactivar a confirmação de telefone nas definições de Auth.");
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível criar a conta.");
+    } finally { setLoading(false); }
   }
 
   return (
@@ -120,7 +155,7 @@ function AuthPage() {
             </TabsList>
             <TabsContent value="entrar">
               <form onSubmit={entrar} className="mt-4 space-y-4">
-                <div><Label>Email</Label><Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+                <div><Label>Telefone, email ou identificador</Label><Input type="text" autoComplete="username" required placeholder="Telefone, email ou ID-..." value={identificador} onChange={(e) => setIdentificador(e.target.value)} /></div>
                 <div><Label>Palavra-passe</Label><div className="relative"><Input type={mostrar ? "text" : "password"} required value={senha} onChange={(e) => setSenha(e.target.value)} className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrar ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} onClick={() => setMostrar(!mostrar)}>{mostrar ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div></div>
                 <Button className="w-full" disabled={loading}>Entrar</Button>
                 <Button type="button" variant="link" className="w-full" onClick={() => setRecuperar(true)}>Esqueci a palavra-passe</Button>
@@ -129,7 +164,8 @@ function AuthPage() {
             <TabsContent value="registar">
               <form onSubmit={registar} className="mt-4 space-y-4">
                 <div><Label>Nome completo</Label><Input required value={nome} onChange={(e) => setNome(e.target.value)} /></div>
-                <div><Label>Email</Label><Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+                <div><Label>Email (opcional)</Label><Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+                <div><Label>Telefone</Label><Input type="tel" autoComplete="tel" required placeholder="+244 9XX XXX XXX" value={telefone} onChange={(e) => setTelefone(e.target.value)} /></div>
                 <div><Label>Palavra-passe</Label><div className="relative"><Input type={mostrar ? "text" : "password"} required value={senha} onChange={(e) => setSenha(e.target.value)} className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrar ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} onClick={() => setMostrar(!mostrar)}>{mostrar ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div></div>
                 <div>
                   <Label>Cargo pretendido</Label>
