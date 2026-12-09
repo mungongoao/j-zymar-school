@@ -85,16 +85,23 @@ function AuthPage() {
     e.preventDefault(); setLoading(true);
     try {
       const valor = identificador.trim();
-      if (/^ID-[A-F0-9]{16}$/i.test(valor) || valor.includes("@")) {
+      if (/^ID-[A-F0-9]{12,16}$/i.test(valor)) {
         const { entrarComIdentificador } = await import("@/lib/auth.functions");
         const tokens = await entrarComIdentificador({ data: { identifier: valor, password: senha } });
         const { error } = await supabase.auth.setSession(tokens);
         if (error) throw error;
+      } else if (valor.includes("@")) {
+        const direct = await supabase.auth.signInWithPassword({ email: valor, password: senha });
+        if (direct.error) {
+          const { entrarComIdentificador } = await import("@/lib/auth.functions");
+          const tokens = await entrarComIdentificador({ data: { identifier: valor, password: senha } });
+          const { error } = await supabase.auth.setSession(tokens);
+          if (error) throw error;
+        }
       } else {
-        const credentials = valor.includes("@")
-          ? { email: valor, password: senha }
-          : { phone: normalizarTelefone(valor), password: senha };
-        const { error } = await supabase.auth.signInWithPassword(credentials);
+        const { error } = await supabase.auth.signInWithPassword({
+          phone: normalizarTelefone(valor), password: senha,
+        });
         if (error) throw error;
       }
       navigate({ to: "/painel", replace: true });
@@ -155,7 +162,7 @@ function AuthPage() {
             </TabsList>
             <TabsContent value="entrar">
               <form onSubmit={entrar} className="mt-4 space-y-4">
-                <div><Label>Telefone, email de contacto ou identificador</Label><Input type="text" autoComplete="username" required placeholder="Telefone, email ou ID-..." value={identificador} onChange={(e) => setIdentificador(e.target.value)} /></div>
+                <div><Label>Telefone, email ou identificador</Label><Input type="text" autoComplete="username" required placeholder="Telefone, email ou ID-..." value={identificador} onChange={(e) => setIdentificador(e.target.value)} /></div>
                 <div><Label>Palavra-passe</Label><div className="relative"><Input type={mostrar ? "text" : "password"} required value={senha} onChange={(e) => setSenha(e.target.value)} className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrar ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} onClick={() => setMostrar(!mostrar)}>{mostrar ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div></div>
                 <Button className="w-full" disabled={loading}>Entrar</Button>
                 <Button type="button" variant="link" className="w-full" onClick={() => setRecuperar(true)}>Esqueci a palavra-passe</Button>
