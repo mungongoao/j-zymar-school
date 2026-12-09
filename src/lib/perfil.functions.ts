@@ -33,9 +33,13 @@ export const guardarMeuPerfil = createServerFn({ method: "POST" })
       .eq("id", context.userId);
     if (profileError) throw new Error(profileError.message);
 
-    const authChanges: { phone: string; password?: string } = { phone: telefone };
+    const authChanges: { phone: string; phone_confirm: boolean; password?: string } = {
+      phone: telefone,
+      phone_confirm: true,
+    };
     if (data.novaPalavraPasse) authChanges.password = data.novaPalavraPasse;
-    const { error: authError } = await context.supabase.auth.updateUser(authChanges);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(context.userId, authChanges);
     if (authError) {
       const { error: rollbackError } = await profiles
         .update({ nome: before.nome, telefone: before.telefone, email: before.email })
