@@ -122,7 +122,7 @@ function AuthPage() {
         options: { data: {
           nome: p.data.nome, cargo, genero,
           telefone: normalizarTelefone(p.data.telefone),
-          email_contacto: p.data.email?.trim() || null,
+          email_contacto: p.data.email?.trim().toLowerCase() || null,
         } },
       });
       if (error) throw error;
