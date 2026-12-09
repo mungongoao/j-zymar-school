@@ -8,7 +8,7 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data }) => {
     const identifier = data.identifier.trim();
-    const isCode = /^ID-[A-F0-9]{16}$/i.test(identifier);
+    const isCode = /^ID-[A-F0-9]{12,16}$/i.test(identifier);
     const isEmail = identifier.includes("@");
     if (!isCode && !isEmail) throw new Error("Identificador ou palavra-passe incorrectos.");
 
