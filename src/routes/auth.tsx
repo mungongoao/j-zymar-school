@@ -84,26 +84,12 @@ function AuthPage() {
   async function entrar(e: React.FormEvent) {
     e.preventDefault(); setLoading(true);
     try {
-      const valor = identificador.trim();
-      if (/^ID-[A-F0-9]{12,16}$/i.test(valor)) {
-        const { entrarComIdentificador } = await import("@/lib/auth.functions");
-        const tokens = await entrarComIdentificador({ data: { identifier: valor, password: senha } });
-        const { error } = await supabase.auth.setSession(tokens);
-        if (error) throw error;
-      } else if (valor.includes("@")) {
-        const direct = await supabase.auth.signInWithPassword({ email: valor, password: senha });
-        if (direct.error) {
-          const { entrarComIdentificador } = await import("@/lib/auth.functions");
-          const tokens = await entrarComIdentificador({ data: { identifier: valor, password: senha } });
-          const { error } = await supabase.auth.setSession(tokens);
-          if (error) throw error;
-        }
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          phone: normalizarTelefone(valor), password: senha,
-        });
-        if (error) throw error;
-      }
+      const { entrarComIdentificador } = await import("@/lib/auth.functions");
+      const tokens = await entrarComIdentificador({
+        data: { identifier: identificador.trim(), password: senha },
+      });
+      const { error } = await supabase.auth.setSession(tokens);
+      if (error) throw error;
       navigate({ to: "/painel", replace: true });
     } catch {
       toast.error("Identificador, telefone/email ou palavra-passe incorrectos.");
