@@ -2,9 +2,9 @@ name: Validate application
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/auth-profile-session-refresh]
   push:
-    branches: [main, fix/preserve-coordinator-and-teacher-scope]
+    branches: [main, fix/preserve-coordinator-and-teacher-scope, feat/auth-phone-identifier-migrations]
 
 permissions:
   contents: read
