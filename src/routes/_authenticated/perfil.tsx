@@ -31,7 +31,7 @@ function Perfil() {
     setNome(profile.nome ?? "");
     setTelefone(profile.telefone ?? "");
     setEmail(profile.email ?? "");
-  }, [me?.id, profile?.nome, profile?.telefone, profile?.email]);
+  }, [me?.id, profile]);
 
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
