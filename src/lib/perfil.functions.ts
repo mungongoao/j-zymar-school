@@ -4,7 +4,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export const guardarMeuPerfil = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({
+  .validator((input) => z.object({
     nome: z.string().trim().min(3).max(100),
     telefone: z.string().trim().min(9).max(20),
     email: z.string().trim().email().max(255).or(z.literal("")),
