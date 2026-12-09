@@ -33,7 +33,7 @@ export const guardarMeuPerfil = createServerFn({ method: "POST" })
       .update({
         nome: data.nome,
         telefone,
-        email: data.email.trim() || null,
+        email: data.email.trim().toLowerCase() || null,
       })
       .eq("id", context.userId)
       .select("account_code")
