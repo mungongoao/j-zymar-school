@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 function normalizarTelefone(valor: string) {
-  const digits = valor.trim().replace(/\D/g, "");
+  const digits = valor.trim().replace(/\\D/g, "");
   return digits.startsWith("244") ? digits.slice(3) : digits;
 }
 
@@ -17,14 +17,15 @@ export const guardarMeuPerfil = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data, context }) => {
     const raw = data.telefone.trim();
-    const digits = raw.replace(/\D/g, "");
+    const digits = raw.replace(/\\D/g, "");
     const telefone = raw.startsWith("+") ? `+${digits}`
       : digits.startsWith("244") ? `+${digits}`
       : digits.length === 9 ? `+244${digits}` : `+${digits}`;
-    if (!/^\+[1-9]\d{7,14}$/.test(telefone)) throw new Error("Número de telefone inválido.");
+    if (!/^\\+[1-9]\\d{7,14}$/.test(telefone)) throw new Error("Número de telefone inválido.");
 
     // A identidade vem exclusivamente do JWT validado pelo middleware.
-    // O service role é usado apenas no servidor e a linha é sempre limitada ao próprio userId.
+    // O telefone é guardado como contacto NÃO VERIFICADO. Nunca é associado
+    // nem confirmado no Supabase Auth por esta operação de auto-serviço.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const profiles = supabaseAdmin.from("profiles") as any;
     const { data: before, error: readError } = await profiles
@@ -39,7 +40,7 @@ export const guardarMeuPerfil = createServerFn({ method: "POST" })
     const duplicate = (rows ?? []).some((row: { id: string; telefone: string | null }) =>
       row.id !== context.userId && row.telefone && normalizarTelefone(row.telefone) === wanted
     );
-    if (duplicate) throw new Error("Este número já está associado a outra conta. Confirme a titularidade ou utilize o identificador único.");
+    if (duplicate) throw new Error("Este número já está associado a outra conta. Utilize outro número ou contacte o ADM.");
 
     const { error: profileError } = await profiles
       .update({
@@ -50,19 +51,25 @@ export const guardarMeuPerfil = createServerFn({ method: "POST" })
       .eq("id", context.userId);
     if (profileError) throw new Error(profileError.message);
 
-    const authChanges: { phone: string; phone_confirm: boolean; password?: string } = {
-      phone: telefone,
-      phone_confirm: true,
-    };
-    if (data.novaPalavraPasse) authChanges.password = data.novaPalavraPasse;
-    const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(context.userId, authChanges);
-    if (authError) {
-      const { error: rollbackError } = await profiles
-        .update({ nome: before.nome, telefone: before.telefone, email: before.email })
-        .eq("id", context.userId);
-      if (rollbackError) throw new Error("A autenticação recusou a alteração e não foi possível reverter os dados do perfil. Contacte o ADM.");
-      throw new Error(authError.message);
+    if (data.novaPalavraPasse) {
+      const { error: passwordError } = await supabaseAdmin.auth.admin.updateUserById(
+        context.userId,
+        { password: data.novaPalavraPasse },
+      );
+      if (passwordError) {
+        const { error: rollbackError } = await profiles
+          .update({ nome: before.nome, telefone: before.telefone, email: before.email })
+          .eq("id", context.userId);
+        if (rollbackError) {
+          throw new Error("Não foi possível actualizar a palavra-passe nem reverter o perfil. Contacte o ADM.");
+        }
+        throw new Error(passwordError.message);
+      }
     }
 
-    return { ok: true, accountCode: before.account_code as string };
+    return {
+      ok: true,
+      accountCode: before.account_code as string,
+      telefonePendenteValidacao: true,
+    };
   });
