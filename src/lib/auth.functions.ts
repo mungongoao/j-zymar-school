@@ -2,6 +2,13 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
+function normalizarTelefone(valor: string) {
+  const digits = valor.trim().replace(/\\D/g, "");
+  if (valor.trim().startsWith("+")) return `+${digits}`;
+  if (digits.startsWith("244")) return `+${digits}`;
+  return digits.length === 9 ? `+244${digits}` : `+${digits}`;
+}
+
 export const entrarComIdentificador = createServerFn({ method: "POST" })
   .validator((input) => z.object({
     identifier: z.string().trim().min(3).max(255),
@@ -11,17 +18,27 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     const identifier = data.identifier.trim();
     const isCode = /^ID-[A-F0-9]{12,16}$/i.test(identifier);
     const isEmail = identifier.includes("@");
-    if (!isCode && !isEmail) throw new Error("Identificador ou palavra-passe incorrectos.");
-
+    const isPhone = !isCode && !isEmail;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const profiles = supabaseAdmin.from("profiles") as any;
     let query = profiles.select("id");
-    query = isCode
-      ? query.eq("account_code", identifier.toUpperCase())
-      : query.eq("email", identifier.toLowerCase());
+
+    if (isCode) {
+      query = query.eq("account_code", identifier.toUpperCase());
+    } else if (isEmail) {
+      query = query.eq("email", identifier.toLowerCase());
+    } else {
+      const phone = normalizarTelefone(identifier);
+      const digits = phone.replace(/\\D/g, "");
+      const variants = [phone, digits, digits.startsWith("244") ? digits.slice(3) : digits];
+      query = query.in("telefone", [...new Set(variants)]);
+    }
+
     const { data: matches, error: profileError } = await query.limit(2);
     if (profileError || !matches || matches.length !== 1) {
-      throw new Error("Identificador ou palavra-passe incorrectos.");
+      throw new Error(isPhone && matches && matches.length > 1
+        ? "Este telefone está associado a mais de uma conta. Inicie sessão com o identificador único (ID-...)."
+        : "Identificador ou palavra-passe incorrectos.");
     }
 
     const { data: userResult, error: userError } =
