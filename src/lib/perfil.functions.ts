@@ -2,6 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
+function normalizarTelefone(valor: string) {
+  const digits = valor.trim().replace(/\\D/g, "");
+  return digits.startsWith("244") ? digits.slice(3) : digits;
+}
+
 export const guardarMeuPerfil = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input) => z.object({
@@ -27,10 +32,14 @@ export const guardarMeuPerfil = createServerFn({ method: "POST" })
       .eq("id", context.userId).maybeSingle();
     if (readError || !before) throw new Error("Não foi possível carregar o perfil.");
 
-    const { data: phoneMatches, error: phoneError } = await profiles
-      .select("id").eq("telefone", telefone).neq("id", context.userId).limit(1);
+    const { data: rows, error: phoneError } = await profiles
+      .select("id, telefone").not("telefone", "is", null);
     if (phoneError) throw new Error("Não foi possível validar o telefone.");
-    if (phoneMatches?.length) throw new Error("Este número já está associado a outra conta. Confirme a titularidade ou utilize o identificador único.");
+    const wanted = normalizarTelefone(telefone);
+    const duplicate = (rows ?? []).some((row: { id: string; telefone: string | null }) =>
+      row.id !== context.userId && row.telefone && normalizarTelefone(row.telefone) === wanted
+    );
+    if (duplicate) throw new Error("Este número já está associado a outra conta. Confirme a titularidade ou utilize o identificador único.");
 
     const { error: profileError } = await profiles
       .update({
