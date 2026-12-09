@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 
 export const entrarComIdentificador = createServerFn({ method: "POST" })
-  .inputValidator((input) => z.object({
+  .validator((input) => z.object({
     identifier: z.string().trim().min(3).max(255),
     password: z.string().min(8).max(72),
   }).parse(input))
