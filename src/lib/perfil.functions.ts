@@ -12,17 +12,25 @@ export const guardarMeuPerfil = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data, context }) => {
     const raw = data.telefone.trim();
-    const digits = raw.replace(/\D/g, "");
+    const digits = raw.replace(/\\D/g, "");
     const telefone = raw.startsWith("+") ? `+${digits}`
       : digits.startsWith("244") ? `+${digits}`
       : digits.length === 9 ? `+244${digits}` : `+${digits}`;
-    if (!/^\+[1-9]\d{7,14}$/.test(telefone)) throw new Error("Número de telefone inválido.");
+    if (!/^\\+[1-9]\\d{7,14}$/.test(telefone)) throw new Error("Número de telefone inválido.");
 
-    const profiles = context.supabase.from("profiles") as any;
+    // A identidade vem exclusivamente do JWT validado pelo middleware.
+    // O service role é usado apenas no servidor e a linha é sempre limitada ao próprio userId.
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const profiles = supabaseAdmin.from("profiles") as any;
     const { data: before, error: readError } = await profiles
       .select("nome, telefone, email, account_code")
       .eq("id", context.userId).maybeSingle();
     if (readError || !before) throw new Error("Não foi possível carregar o perfil.");
+
+    const { data: phoneMatches, error: phoneError } = await profiles
+      .select("id").eq("telefone", telefone).neq("id", context.userId).limit(1);
+    if (phoneError) throw new Error("Não foi possível validar o telefone.");
+    if (phoneMatches?.length) throw new Error("Este número já está associado a outra conta. Confirme a titularidade ou utilize o identificador único.");
 
     const { error: profileError } = await profiles
       .update({
@@ -38,7 +46,6 @@ export const guardarMeuPerfil = createServerFn({ method: "POST" })
       phone_confirm: true,
     };
     if (data.novaPalavraPasse) authChanges.password = data.novaPalavraPasse;
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(context.userId, authChanges);
     if (authError) {
       const { error: rollbackError } = await profiles
