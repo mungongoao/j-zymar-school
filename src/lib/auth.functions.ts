@@ -4,9 +4,7 @@ import { z } from "zod";
 
 function normalizarTelefone(valor: string) {
   const digits = valor.trim().replace(/\\D/g, "");
-  if (valor.trim().startsWith("+")) return `+${digits}`;
-  if (digits.startsWith("244")) return `+${digits}`;
-  return digits.length === 9 ? `+244${digits}` : `+${digits}`;
+  return digits.startsWith("244") ? digits.slice(3) : digits;
 }
 
 export const entrarComIdentificador = createServerFn({ method: "POST" })
@@ -21,28 +19,33 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     const isPhone = !isCode && !isEmail;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const profiles = supabaseAdmin.from("profiles") as any;
-    let query = profiles.select("id");
+    let accountId: string | null = null;
 
-    if (isCode) {
-      query = query.eq("account_code", identifier.toUpperCase());
-    } else if (isEmail) {
-      query = query.eq("email", identifier.toLowerCase());
+    if (isPhone) {
+      const wanted = normalizarTelefone(identifier);
+      const { data: rows, error } = await profiles.select("id, telefone").not("telefone", "is", null);
+      if (error) throw new Error("Não foi possível validar o telefone.");
+      const matches = (rows ?? []).filter((row: { id: string; telefone: string | null }) =>
+        row.telefone && normalizarTelefone(row.telefone) === wanted
+      );
+      if (matches.length > 1) {
+        throw new Error("Este telefone está associado a mais de uma conta. Inicie sessão com o identificador único (ID-...).");
+      }
+      accountId = matches.length === 1 ? matches[0].id : null;
     } else {
-      const phone = normalizarTelefone(identifier);
-      const digits = phone.replace(/\\D/g, "");
-      const variants = [phone, digits, digits.startsWith("244") ? digits.slice(3) : digits];
-      query = query.in("telefone", [...new Set(variants)]);
+      const query = isCode
+        ? profiles.select("id").eq("account_code", identifier.toUpperCase())
+        : profiles.select("id").eq("email", identifier.toLowerCase());
+      const { data: matches, error } = await query.limit(2);
+      if (error || !matches || matches.length !== 1) {
+        throw new Error("Identificador ou palavra-passe incorrectos.");
+      }
+      accountId = matches[0].id;
     }
 
-    const { data: matches, error: profileError } = await query.limit(2);
-    if (profileError || !matches || matches.length !== 1) {
-      throw new Error(isPhone && matches && matches.length > 1
-        ? "Este telefone está associado a mais de uma conta. Inicie sessão com o identificador único (ID-...)."
-        : "Identificador ou palavra-passe incorrectos.");
-    }
-
+    if (!accountId) throw new Error("Identificador ou palavra-passe incorrectos.");
     const { data: userResult, error: userError } =
-      await supabaseAdmin.auth.admin.getUserById(matches[0].id);
+      await supabaseAdmin.auth.admin.getUserById(accountId);
     const user = userResult?.user;
     if (userError || !user) throw new Error("Identificador ou palavra-passe incorrectos.");
 
