@@ -86,16 +86,13 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     }
 
     // O identificador localiza a conta; a palavra-passe continua a ser verificada pelo Auth.
-    const credentials = isPhone
-      ? !phoneCanAuthenticate
-        ? null
-        : user.email
-          ? { email: user.email, password: data.password }
-          : user.phone && user.phone_confirmed_at
-            ? { phone: user.phone, password: data.password }
-            : null
-      : user.email
-        ? { email: user.email, password: data.password }
+    // O email de contacto pode ser opcional e não existir em auth.users.
+    // Nesses casos, o identificador (ID ou email de contacto) resolve a conta
+    // e o Auth valida a palavra-passe pelo telefone já confirmado pelo ADM.
+    const credentials = user.email
+      ? { email: user.email, password: data.password }
+      : user.phone && user.phone_confirmed_at
+        ? { phone: user.phone, password: data.password }
         : null;
     if (!credentials) throw new Error("Esta conta não tem uma credencial de autenticação compatível.");
 
