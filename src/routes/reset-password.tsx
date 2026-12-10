@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
+import { SiteFooter } from "@/components/site-footer";
 
 export const Route = createFileRoute("/reset-password")({
   head: () => ({ meta: [{ title: "Nova Palavra-passe — J. ZYMAR" }, { name: "description", content: "Recuperação segura da conta J. ZYMAR." }, { property: "og:title", content: "Nova Palavra-passe — J. ZYMAR" }, { property: "og:description", content: "Recuperação segura da conta J. ZYMAR." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -102,7 +103,7 @@ function ResetPassword() {
   }
 
   return (
-    <main className="auth-page flex items-center justify-center px-4">
+    <main className="auth-page flex min-h-screen flex-col items-center justify-center px-4 py-8">
       <div className="w-full max-w-md rounded-md bg-card p-6">
         <h1 className="mb-5 text-2xl text-primary">Nova Palavra-passe</h1>
         {valid ? (
@@ -121,6 +122,7 @@ function ResetPassword() {
           <p className="text-muted-foreground">Abra o link de recuperação recebido no seu email. Se o link expirou, solicite uma nova recuperação.</p>
         )}
       </div>
+      <SiteFooter />
     </main>
   );
 }
