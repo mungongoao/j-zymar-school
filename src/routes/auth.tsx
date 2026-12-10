@@ -54,10 +54,6 @@ function AuthPage() {
   const [mostrar, setMostrar] = useState(false);
   const [recuperar, setRecuperar] = useState(false);
   const [enviado, setEnviado] = useState(false);
-  const [codigo, setCodigo] = useState("");
-  const [validado, setValidado] = useState(false);
-  const [mostrarNovaRecuperacao, setMostrarNovaRecuperacao] = useState(false);
-  const [mostrarConfirmacaoRecuperacao, setMostrarConfirmacaoRecuperacao] = useState(false);
   const { data: inst } = useInstituicao();
 
   async function recuperarConta(e: React.FormEvent) {
