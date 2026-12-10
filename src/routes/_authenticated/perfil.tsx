@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -12,7 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageTitle } from "@/components/escola";
 
 export const Route = createFileRoute("/_authenticated/perfil")({
-  head: () => ({ meta: [{ title: "O meu perfil" }, { name: "description", content: "Dados pessoais e acesso à conta." }] }),
+  head: () => ({ meta: [{ title: "Meu Perfil" }, { name: "description", content: "Dados pessoais e acesso à conta." }] }),
   component: Perfil,
 });
 
@@ -26,6 +27,8 @@ function Perfil() {
   const [novaPalavraPasse, setNovaPalavraPasse] = useState("");
   const [confirmarPasse, setConfirmarPasse] = useState("");
   const [aGuardar, setAGuardar] = useState(false);
+  const [mostrarNovaPasse, setMostrarNovaPasse] = useState(false);
+  const [mostrarConfirmacao, setMostrarConfirmacao] = useState(false);
 
   useEffect(() => {
     if (!profile) return;
@@ -59,7 +62,7 @@ function Perfil() {
 
   return (
     <div className="max-w-2xl space-y-6">
-      <PageTitle title="O meu perfil" />
+      <PageTitle title="Meu Perfil" />
       <Card>
         <CardHeader><CardTitle>Dados pessoais e identificador</CardTitle></CardHeader>
         <CardContent>
@@ -78,8 +81,8 @@ function Perfil() {
             <div className="border-t pt-4">
               <h3 className="mb-3 text-sm font-semibold">Alterar palavra-passe (opcional)</h3>
               <div className="space-y-3">
-                <div><Label>Nova palavra-passe</Label><Input type="password" minLength={8} autoComplete="new-password" value={novaPalavraPasse} onChange={(e) => setNovaPalavraPasse(e.target.value)} /></div>
-                <div><Label>Confirmar nova palavra-passe</Label><Input type="password" minLength={8} autoComplete="new-password" value={confirmarPasse} onChange={(e) => setConfirmarPasse(e.target.value)} /></div>
+                <div><Label>Nova palavra-passe</Label><div className="relative"><Input type={mostrarNovaPasse ? "text" : "password"} minLength={8} autoComplete="new-password" value={novaPalavraPasse} onChange={(e) => setNovaPalavraPasse(e.target.value)} className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrarNovaPasse ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} onClick={() => setMostrarNovaPasse(!mostrarNovaPasse)}>{mostrarNovaPasse ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div></div>
+                <div><Label>Confirmar nova palavra-passe</Label><div className="relative"><Input type={mostrarConfirmacao ? "text" : "password"} minLength={8} autoComplete="new-password" value={confirmarPasse} onChange={(e) => setConfirmarPasse(e.target.value)} className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrarConfirmacao ? "Ocultar confirmação" : "Mostrar confirmação"} onClick={() => setMostrarConfirmacao(!mostrarConfirmacao)}>{mostrarConfirmacao ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div></div>
               </div>
             </div>
             <Button type="submit" disabled={aGuardar}>{aGuardar ? "A guardar…" : "Guardar alterações"}</Button>
