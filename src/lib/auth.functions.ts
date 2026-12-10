@@ -75,12 +75,11 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     const user = userResult?.user;
     if (userError || !user) throw new Error("Identificador ou palavra-passe incorrectos.");
 
-    // O telefone só autentica quando o Auth o confirma, coincide com o perfil
-    // e o estado foi validado pelo ADM (ou preservado como legado confirmado via migração).
-    const phoneMatchesProfile = !!user.phone && !!profilePhone
-      && normalizarTelefone(user.phone) === normalizarTelefone(profilePhone);
-    const phoneCanAuthenticate = !!user.phone_confirmed_at
-      && phoneMatchesProfile && profilePhoneStatus === "VALIDADO";
+    // O número é validado pelo ADM no perfil. Sem SMS, não exigimos
+    // phone_confirmed_at do Supabase Auth para permitir o acesso por telefone.
+    const phoneCanAuthenticate = !!profilePhone
+      && profilePhoneStatus === "VALIDADO"
+      && (!!user.email || (!!user.phone && !!user.phone_confirmed_at));
 
     if (isPhone && !phoneCanAuthenticate) {
       throw new Error("Telefone ainda não validado pelo ADM. Utilize o email ou o identificador ID-.");
@@ -88,9 +87,13 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
 
     // O identificador localiza a conta; a palavra-passe continua a ser verificada pelo Auth.
     const credentials = isPhone
-      ? phoneCanAuthenticate
-        ? { phone: user.phone!, password: data.password }
-        : null
+      ? !phoneCanAuthenticate
+        ? null
+        : user.email
+          ? { email: user.email, password: data.password }
+          : user.phone && user.phone_confirmed_at
+            ? { phone: user.phone, password: data.password }
+            : null
       : user.email
         ? { email: user.email, password: data.password }
         : null;
