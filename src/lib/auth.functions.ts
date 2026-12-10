@@ -59,7 +59,7 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     } else {
       const query = isCode
         ? profiles.select("id, telefone, telefone_status").eq("account_code", identifier.toUpperCase())
-        : profiles.select("id, telefone, telefone_status").eq("email", identifier.toLowerCase());
+        : profiles.select("id, telefone, telefone_status").ilike("email", identifier);
       const { data: matches, error } = await query.limit(2);
       if (error || !matches || matches.length !== 1) {
         throw new Error("Identificador ou palavra-passe incorrectos.");
