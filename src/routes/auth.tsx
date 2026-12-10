@@ -55,6 +55,8 @@ function AuthPage() {
   const [enviado, setEnviado] = useState(false);
   const [codigo, setCodigo] = useState("");
   const [validado, setValidado] = useState(false);
+  const [mostrarNovaRecuperacao, setMostrarNovaRecuperacao] = useState(false);
+  const [mostrarConfirmacaoRecuperacao, setMostrarConfirmacaoRecuperacao] = useState(false);
   const { data: inst } = useInstituicao();
 
   async function recuperarConta(e: React.FormEvent) {
@@ -188,8 +190,10 @@ function AuthPage() {
           {recuperar ? <form onSubmit={recuperarConta} className="space-y-4">
             <div><Label htmlFor="recovery-email">Email</Label><Input id="recovery-email" name="recovery-email" type="email" required disabled={enviado} value={email} onChange={(e) => setEmail(e.target.value)} /></div>
             {enviado && !validado && <div><Label htmlFor="recovery-code">Código de seis dígitos</Label><Input id="recovery-code" name="recovery-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ""))} /><p className="mt-2 text-sm text-muted-foreground">Se o email contiver um link, abra-o para definir a nova palavra-passe.</p></div>}
-            {validado && <div><Label>Nova palavra-passe</Label><Input name="recovery-password" autoComplete="new-password" type={mostrar ? "text" : "password"} minLength={8} maxLength={72} required value={senha} onChange={(e) => setSenha(e.target.value)} />
-              <div><Label htmlFor="confirm-recovery-password">Confirmar nova palavra-passe</Label><Input id="confirm-recovery-password" name="confirm-password" type={mostrar ? "text" : "password"} autoComplete="new-password" minLength={8} maxLength={72} required /></div></div>}
+            {validado && <div className="space-y-3">
+              <div><Label>Nova palavra-passe</Label><div className="relative"><Input name="recovery-password" autoComplete="new-password" type={mostrarNovaRecuperacao ? "text" : "password"} minLength={8} maxLength={72} required value={senha} onChange={(e) => setSenha(e.target.value)} className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrarNovaRecuperacao ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} onClick={() => setMostrarNovaRecuperacao(!mostrarNovaRecuperacao)}>{mostrarNovaRecuperacao ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div></div>
+              <div><Label htmlFor="confirm-recovery-password">Confirmar nova palavra-passe</Label><div className="relative"><Input id="confirm-recovery-password" name="confirm-password" type={mostrarConfirmacaoRecuperacao ? "text" : "password"} autoComplete="new-password" minLength={8} maxLength={72} required className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrarConfirmacaoRecuperacao ? "Ocultar confirmação" : "Mostrar confirmação"} onClick={() => setMostrarConfirmacaoRecuperacao(!mostrarConfirmacaoRecuperacao)}>{mostrarConfirmacaoRecuperacao ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div></div>
+            </div>}
             <Button className="w-full" disabled={loading}>{validado ? "Definir palavra-passe" : enviado ? "Validar código" : "Enviar email de recuperação"}</Button>
             {enviado && !validado && <Button type="button" variant="ghost" disabled={loading} onClick={() => { setEnviado(false); setCodigo(""); }}>Enviar novamente</Button>}
             <Button type="button" variant="outline" className="w-full" onClick={() => { setRecuperar(false); setEnviado(false); setValidado(false); }}>Voltar</Button>
