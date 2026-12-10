@@ -60,6 +60,14 @@ function Utilizadores() {
     if (error) return void toast.error(error.message);
     toast.success("Acesso revogado."); refresh();
   }
+  async function validarTelefone(id: string, nome: string) {
+    if (!confirm(`Confirma que verificou a titularidade do telefone de ${nome} por um procedimento externo? Esta acção activa o número para autenticação.`)) return;
+    const { data, error } = await (supabase as any).rpc("validar_telefone_utilizador", { p_user_id: id });
+    if (error || data !== true) return void toast.error(error?.message ?? "Não foi possível validar o telefone.");
+    toast.success("Telefone validado e associado à autenticação.");
+    refresh();
+  }
+
   async function apagar(id: string) {
     if (!confirm("Eliminar definitivamente este utilizador?")) return;
     try { await eliminar({ data: { id } }); toast.success("Utilizador eliminado."); refresh(); }
@@ -73,7 +81,7 @@ function Utilizadores() {
       <PageTitle title="Gestão de Utilizadores"><Button variant="outline" onClick={() => window.location.assign("/lixo")}>Lixo</Button></PageTitle>
       {me.isAdmin && <TeacherAccessManager />}
       <Table>
-        <TableHeader><TableRow><TableHead>Nome</TableHead><TableHead>Email</TableHead><TableHead>Estado</TableHead><TableHead>Cargo</TableHead><TableHead className="text-right">Acções</TableHead></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>Nome</TableHead><TableHead>Email</TableHead><TableHead>Telefone</TableHead><TableHead>Estado</TableHead><TableHead>Validação do telefone</TableHead><TableHead>Cargo</TableHead><TableHead className="text-right">Acções</TableHead></TableRow></TableHeader>
         <TableBody>
           {users.map((u) => {
             const atual = u.papeis[0] ?? (u.cargo_pretendido as Papel);
@@ -81,9 +89,21 @@ function Utilizadores() {
             return (
               <TableRow key={u.id}>
                 <TableCell>{u.nome}</TableCell>
-                <TableCell>{u.email}</TableCell>
+                <TableCell>{u.email}</TableCell><TableCell>{(u as any).telefone || "—"}</TableCell>
                 <TableCell>
                   <Badge variant={u.status === "APROVADO" ? "default" : u.status === "REVOGADO" ? "destructive" : "secondary"}>{u.status}</Badge>
+                </TableCell>
+                <TableCell>
+                  {(u as any).telefone ? (
+                    <div className="flex flex-col items-start gap-1">
+                      <Badge variant={(u as any).telefone_status === "VALIDADO" ? "default" : "secondary"}>
+                        {(u as any).telefone_status === "VALIDADO" ? "VALIDADO" : "PENDENTE"}
+                      </Badge>
+                      {me.isAdmin && u.id !== me.id && (u as any).telefone_status !== "VALIDADO" && (
+                        <Button size="sm" variant="outline" onClick={() => validarTelefone(u.id, u.nome)}>Validar telefone</Button>
+                      )}
+                    </div>
+                  ) : "—"}
                 </TableCell>
                 <TableCell>
                   {u.id === me.id || protegido ? NOMES_PAPEL[atual] : (
