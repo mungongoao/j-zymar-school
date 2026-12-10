@@ -81,19 +81,35 @@ function AuthPage() {
     finally { setLoading(false); }
   }
 
-  async function entrar(e: React.FormEvent) {
-    e.preventDefault(); setLoading(true);
+  async function entrar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (loading) return;
+    setLoading(true);
     try {
+      // Read the live DOM values on submit. This also captures browser/Google
+      // Password Manager autofill even when React onChange did not fire.
+      const formData = new FormData(e.currentTarget);
+      const loginIdentifier = String(formData.get("identifier") ?? "").trim();
+      const loginPassword = String(formData.get("password") ?? "");
+
+      if (!loginIdentifier || !loginPassword) {
+        throw new Error("Preencha o identificador e a palavra-passe.");
+      }
+
       const { entrarComIdentificador } = await import("@/lib/auth.functions");
       const tokens = await entrarComIdentificador({
-        data: { identifier: identificador.trim(), password: senha },
+        data: { identifier: loginIdentifier, password: loginPassword },
       });
       const { error } = await supabase.auth.setSession(tokens);
       if (error) throw error;
       navigate({ to: "/painel", replace: true });
-    } catch {
-      toast.error("Identificador, telefone/email ou palavra-passe incorrectos.");
-    } finally { setLoading(false); }
+    } catch (error) {
+      toast.error(error instanceof Error && error.message === "Preencha o identificador e a palavra-passe."
+        ? error.message
+        : "Identificador, telefone/email ou palavra-passe incorrectos.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function registar(e: React.FormEvent) {
@@ -165,8 +181,8 @@ function AuthPage() {
             </TabsList>
             <TabsContent value="entrar">
               <form onSubmit={entrar} className="mt-4 space-y-4">
-                <div><Label>Telefone, email ou identificador</Label><Input type="text" autoComplete="username" required placeholder="Telefone, email ou ID-..." value={identificador} onChange={(e) => setIdentificador(e.target.value)} /></div>
-                <div><Label>Palavra-passe</Label><div className="relative"><Input type={mostrar ? "text" : "password"} required value={senha} onChange={(e) => setSenha(e.target.value)} className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrar ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} onClick={() => setMostrar(!mostrar)}>{mostrar ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div></div>
+                <div><Label>Telefone, email ou identificador</Label><Input id="login-identifier" name="identifier" type="text" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} required placeholder="Telefone, email ou ID-..." value={identificador} onChange={(e) => setIdentificador(e.target.value)} /></div>
+                <div><Label>Palavra-passe</Label><div className="relative"><Input id="login-password" name="password" type={mostrar ? "text" : "password"} autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} required value={senha} onChange={(e) => setSenha(e.target.value)} className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrar ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} onClick={() => setMostrar(!mostrar)}>{mostrar ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div></div>
                 <Button className="w-full" disabled={loading}>Entrar</Button>
                 <Button type="button" variant="link" className="w-full" onClick={() => setRecuperar(true)}>Esqueci a palavra-passe</Button>
               </form>
