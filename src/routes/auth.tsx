@@ -70,9 +70,27 @@ function AuthPage() {
         if (error) throw new Error("Código inválido ou expirado.");
         setValidado(true); setSenha("");
       } else {
-        if (senha.length < 8) throw new Error("A palavra-passe deve ter pelo menos 8 caracteres.");
-        const { error } = await supabase.auth.updateUser({ password: senha });
-        if (error) throw error;
+        const formData = new FormData(e.currentTarget as HTMLFormElement);
+        const recoveryPassword = String(formData.get("recovery-password") ?? "");
+        const recoveryConfirmation = String(formData.get("confirm-password") ?? "");
+        if (recoveryPassword.length < 8 || recoveryPassword.length > 72) {
+          throw new Error("A palavra-passe deve ter entre 8 e 72 caracteres.");
+        }
+        if (recoveryPassword !== recoveryConfirmation) {
+          throw new Error("As palavras-passe não coincidem.");
+        }
+
+        const [sessionResult, userResult] = await Promise.all([
+          supabase.auth.getSession(),
+          supabase.auth.getUser(),
+        ]);
+        if (sessionResult.error || userResult.error || !sessionResult.data.session || !userResult.data.user) {
+          setValidado(false);
+          throw new Error("A sessão de recuperação expirou. Solicite um novo link ou código.");
+        }
+
+        const { error } = await supabase.auth.updateUser({ password: recoveryPassword });
+        if (error) throw new Error("Não foi possível actualizar a palavra-passe. Verifique se o código ainda é válido.");
         await supabase.auth.signOut();
         setRecuperar(false); setEnviado(false); setValidado(false); setSenha("");
         toast.success("Palavra-passe actualizada. Inicie sessão.");
@@ -168,9 +186,10 @@ function AuthPage() {
         </CardHeader>
         <CardContent>
           {recuperar ? <form onSubmit={recuperarConta} className="space-y-4">
-            <div><Label htmlFor="recovery-email">Email</Label><Input id="recovery-email" type="email" required disabled={enviado} value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-            {enviado && !validado && <div><Label htmlFor="recovery-code">Código de seis dígitos</Label><Input id="recovery-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ""))} /><p className="mt-2 text-sm text-muted-foreground">Se o email contiver um link, abra-o para definir a nova palavra-passe.</p></div>}
-            {validado && <div><Label>Nova palavra-passe</Label><Input type={mostrar ? "text" : "password"} minLength={8} required value={senha} onChange={(e) => setSenha(e.target.value)} /></div>}
+            <div><Label htmlFor="recovery-email">Email</Label><Input id="recovery-email" name="recovery-email" type="email" required disabled={enviado} value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+            {enviado && !validado && <div><Label htmlFor="recovery-code">Código de seis dígitos</Label><Input id="recovery-code" name="recovery-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ""))} /><p className="mt-2 text-sm text-muted-foreground">Se o email contiver um link, abra-o para definir a nova palavra-passe.</p></div>}
+            {validado && <div><Label>Nova palavra-passe</Label><Input name="recovery-password" autoComplete="new-password" type={mostrar ? "text" : "password"} minLength={8} maxLength={72} required value={senha} onChange={(e) => setSenha(e.target.value)} />
+              <div><Label htmlFor="confirm-recovery-password">Confirmar nova palavra-passe</Label><Input id="confirm-recovery-password" name="confirm-password" type={mostrar ? "text" : "password"} autoComplete="new-password" minLength={8} maxLength={72} required /></div></div>}
             <Button className="w-full" disabled={loading}>{validado ? "Definir palavra-passe" : enviado ? "Validar código" : "Enviar email de recuperação"}</Button>
             {enviado && !validado && <Button type="button" variant="ghost" disabled={loading} onClick={() => { setEnviado(false); setCodigo(""); }}>Enviar novamente</Button>}
             <Button type="button" variant="outline" className="w-full" onClick={() => { setRecuperar(false); setEnviado(false); setValidado(false); }}>Voltar</Button>
