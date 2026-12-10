@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,8 @@ export const Route = createFileRoute("/reset-password")({
 function ResetPassword() {
   const [valid, setValid] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [mostrarNovaPasse, setMostrarNovaPasse] = useState(false);
+  const [mostrarConfirmacao, setMostrarConfirmacao] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -106,11 +109,11 @@ function ResetPassword() {
           <form onSubmit={save} className="space-y-4">
             <div>
               <Label htmlFor="new-password">Nova palavra-passe</Label>
-              <Input id="new-password" name="new-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} />
+              <div className="relative"><Input id="new-password" name="new-password" type={mostrarNovaPasse ? "text" : "password"} autoComplete="new-password" required minLength={8} maxLength={72} className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrarNovaPasse ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} onClick={() => setMostrarNovaPasse(!mostrarNovaPasse)}>{mostrarNovaPasse ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div>
             </div>
             <div>
               <Label htmlFor="confirm-password">Confirmar palavra-passe</Label>
-              <Input id="confirm-password" name="confirm-password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} />
+              <div className="relative"><Input id="confirm-password" name="confirm-password" type={mostrarConfirmacao ? "text" : "password"} autoComplete="new-password" required minLength={8} maxLength={72} className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrarConfirmacao ? "Ocultar confirmação" : "Mostrar confirmação"} onClick={() => setMostrarConfirmacao(!mostrarConfirmacao)}>{mostrarConfirmacao ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div>
             </div>
             <Button type="submit" disabled={busy}>{busy ? "A actualizar..." : "Definir palavra-passe"}</Button>
           </form>
