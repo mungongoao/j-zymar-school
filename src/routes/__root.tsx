@@ -9,6 +9,7 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { Phone, MessageCircle } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { entradaExterna } from "@/lib/gestao";
@@ -140,7 +141,22 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <PwaInstitutionBranding />
       <PwaInstallPrompt />
-      <Outlet />
+      <div className="flex min-h-screen flex-col">
+        <div className="flex-1">
+          <Outlet />
+        </div>
+        <footer className="border-t px-4 py-4 text-center text-xs text-muted-foreground print:hidden">
+          <p>© 2026 - Sebastião Mungongo, todos os direitos reservados.</p>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            <a href="tel:+244951467601" className="inline-flex items-center gap-2 hover:text-primary" aria-label="Ligar para 951 467 601">
+              <Phone className="h-4 w-4" /> 951 467 601
+            </a>
+            <span className="inline-flex items-center gap-2" aria-label="WhatsApp: número por confirmar">
+              <MessageCircle className="h-4 w-4" /> 913 274
+            </span>
+          </div>
+        </footer>
+      </div>
       <Toaster richColors position="top-right" />
     </QueryClientProvider>
   );
