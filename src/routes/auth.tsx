@@ -5,6 +5,7 @@ import { Eye, EyeOff, GraduationCap } from "lucide-react";
 import { useInstituicao } from "@/lib/dados";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { SiteFooter } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -60,45 +61,21 @@ function AuthPage() {
   const { data: inst } = useInstituicao();
 
   async function recuperarConta(e: React.FormEvent) {
-    e.preventDefault(); setLoading(true);
+    e.preventDefault();
+    if (loading) return;
+    setLoading(true);
     try {
-      if (!enviado) {
-        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
-        if (error) throw error;
-        setEnviado(true); toast.success("Se existir uma conta, receberá um email de recuperação.");
-      } else if (!validado) {
-        if (!/^\d{6}$/.test(codigo)) throw new Error("Introduza o código de seis dígitos recebido.");
-        const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: codigo, type: "recovery" });
-        if (error) throw new Error("Código inválido ou expirado.");
-        setValidado(true); setSenha("");
-      } else {
-        const formData = new FormData(e.currentTarget as HTMLFormElement);
-        const recoveryPassword = String(formData.get("recovery-password") ?? "");
-        const recoveryConfirmation = String(formData.get("confirm-password") ?? "");
-        if (recoveryPassword.length < 8 || recoveryPassword.length > 72) {
-          throw new Error("A palavra-passe deve ter entre 8 e 72 caracteres.");
-        }
-        if (recoveryPassword !== recoveryConfirmation) {
-          throw new Error("As palavras-passe não coincidem.");
-        }
-
-        const [sessionResult, userResult] = await Promise.all([
-          supabase.auth.getSession(),
-          supabase.auth.getUser(),
-        ]);
-        if (sessionResult.error || userResult.error || !sessionResult.data.session || !userResult.data.user) {
-          setValidado(false);
-          throw new Error("A sessão de recuperação expirou. Solicite um novo link ou código.");
-        }
-
-        const { error } = await supabase.auth.updateUser({ password: recoveryPassword });
-        if (error) throw new Error("Não foi possível actualizar a palavra-passe. Verifique se o código ainda é válido.");
-        await supabase.auth.signOut();
-        setRecuperar(false); setEnviado(false); setValidado(false); setSenha("");
-        toast.success("Palavra-passe actualizada. Inicie sessão.");
-      }
-    } catch (error) { toast.error(error instanceof Error ? error.message : "Não foi possível recuperar a conta."); }
-    finally { setLoading(false); }
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) throw error;
+      setEnviado(true);
+      toast.success("Se existir uma conta associada, receberá um link de recuperação no email.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível enviar o email de recuperação.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function entrar(e: React.FormEvent<HTMLFormElement>) {
@@ -177,7 +154,7 @@ function AuthPage() {
   }
 
   return (
-    <div className="auth-page flex items-center justify-center px-4 py-8">
+    <div className="auth-page flex min-h-screen flex-col items-center justify-center px-4 py-8">
       <Card className="w-full max-w-md">
         <CardHeader className="auth-brand mb-2 text-center">
           <div className="mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-md bg-secondary p-2">
@@ -188,15 +165,14 @@ function AuthPage() {
         </CardHeader>
         <CardContent>
           {recuperar ? <form onSubmit={recuperarConta} className="space-y-4">
-            <div><Label htmlFor="recovery-email">Email</Label><Input id="recovery-email" name="recovery-email" type="email" required disabled={enviado} value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-            {enviado && !validado && <div><Label htmlFor="recovery-code">Código de seis dígitos</Label><Input id="recovery-code" name="recovery-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" required value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ""))} /><p className="mt-2 text-sm text-muted-foreground">Se o email contiver um link, abra-o para definir a nova palavra-passe.</p></div>}
-            {validado && <div className="space-y-3">
-              <div><Label>Nova palavra-passe</Label><div className="relative"><Input name="recovery-password" autoComplete="new-password" type={mostrarNovaRecuperacao ? "text" : "password"} minLength={8} maxLength={72} required value={senha} onChange={(e) => setSenha(e.target.value)} className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrarNovaRecuperacao ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} onClick={() => setMostrarNovaRecuperacao(!mostrarNovaRecuperacao)}>{mostrarNovaRecuperacao ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div></div>
-              <div><Label htmlFor="confirm-recovery-password">Confirmar nova palavra-passe</Label><div className="relative"><Input id="confirm-recovery-password" name="confirm-password" type={mostrarConfirmacaoRecuperacao ? "text" : "password"} autoComplete="new-password" minLength={8} maxLength={72} required className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrarConfirmacaoRecuperacao ? "Ocultar confirmação" : "Mostrar confirmação"} onClick={() => setMostrarConfirmacaoRecuperacao(!mostrarConfirmacaoRecuperacao)}>{mostrarConfirmacaoRecuperacao ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div></div>
-            </div>}
-            <Button className="w-full" disabled={loading}>{validado ? "Definir palavra-passe" : enviado ? "Validar código" : "Enviar email de recuperação"}</Button>
-            {enviado && !validado && <Button type="button" variant="ghost" disabled={loading} onClick={() => { setEnviado(false); setCodigo(""); }}>Enviar novamente</Button>}
-            <Button type="button" variant="outline" className="w-full" onClick={() => { setRecuperar(false); setEnviado(false); setValidado(false); }}>Voltar</Button>
+            <div>
+              <Label htmlFor="recovery-email">Email</Label>
+              <Input id="recovery-email" name="recovery-email" type="email" required disabled={enviado} value={email} onChange={(e) => setEmail(e.target.value)} />
+            </div>
+            {enviado && <p className="text-sm text-muted-foreground">Verifique a sua caixa de entrada e a pasta de spam. Abra o link recebido para definir uma nova palavra-passe. Se não receber, confirme o endereço e tente novamente mais tarde.</p>}
+            {!enviado && <Button className="w-full" disabled={loading}>Enviar link de recuperação</Button>}
+            {enviado && <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={() => { setEnviado(false); }}>Enviar novamente</Button>}
+            <Button type="button" variant="ghost" className="w-full" onClick={() => { setRecuperar(false); setEnviado(false); }}>Voltar</Button>
           </form> : <Tabs value={aba} onValueChange={setAba}>
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="entrar">Entrar</TabsTrigger>
@@ -235,6 +211,7 @@ function AuthPage() {
           </Tabs>}
         </CardContent>
       </Card>
+      <SiteFooter />
     </div>
   );
 }
