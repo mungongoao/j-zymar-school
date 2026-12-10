@@ -24,6 +24,7 @@ import { Route as AuthenticatedLixoRouteImport } from './routes/_authenticated/l
 import { Route as AuthenticatedNotasRouteImport } from './routes/_authenticated/notas'
 import { Route as AuthenticatedPainelRouteImport } from './routes/_authenticated/painel'
 import { Route as AuthenticatedPautasRouteImport } from './routes/_authenticated/pautas'
+import { Route as AuthenticatedPerfilRouteImport } from './routes/_authenticated/perfil'
 import { Route as AuthenticatedUtilizadoresRouteImport } from './routes/_authenticated/utilizadores'
 import { Route as ApiPublicJobsPurgarLixoRouteImport } from './routes/api/public/jobs/purgar-lixo'
 
@@ -106,6 +107,11 @@ const AuthenticatedPautasRoute = AuthenticatedPautasRouteImport.update({
   path: '/pautas',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPerfilRoute = AuthenticatedPerfilRouteImport.update({
+  id: '/perfil',
+  path: '/perfil',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedUtilizadoresRoute =
   AuthenticatedUtilizadoresRouteImport.update({
     id: '/utilizadores',
@@ -133,6 +139,7 @@ export interface FileRoutesByFullPath {
   '/notas': typeof AuthenticatedNotasRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/pautas': typeof AuthenticatedPautasRoute
+  '/perfil': typeof AuthenticatedPerfilRoute
   '/utilizadores': typeof AuthenticatedUtilizadoresRoute
   '/api/public/jobs/purgar-lixo': typeof ApiPublicJobsPurgarLixoRoute
 }
@@ -191,6 +198,7 @@ export interface FileRouteTypes {
     | '/notas'
     | '/painel'
     | '/pautas'
+    | '/perfil'
     | '/utilizadores'
     | '/api/public/jobs/purgar-lixo'
   fileRoutesByTo: FileRoutesByTo
@@ -228,6 +236,7 @@ export interface FileRouteTypes {
     | '/_authenticated/notas'
     | '/_authenticated/painel'
     | '/_authenticated/pautas'
+    | '/_authenticated/perfil'
     | '/_authenticated/utilizadores'
     | '/api/public/jobs/purgar-lixo'
   fileRoutesById: FileRoutesById
@@ -347,6 +356,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPautasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/perfil': {
+      id: '/_authenticated/perfil'
+      path: '/perfil'
+      fullPath: '/perfil'
+      preLoaderRoute: typeof AuthenticatedPerfilRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/utilizadores': {
       id: '/_authenticated/utilizadores'
       path: '/utilizadores'
@@ -376,6 +392,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedNotasRoute: typeof AuthenticatedNotasRoute
   AuthenticatedPainelRoute: typeof AuthenticatedPainelRoute
   AuthenticatedPautasRoute: typeof AuthenticatedPautasRoute
+  AuthenticatedPerfilRoute: typeof AuthenticatedPerfilRoute
   AuthenticatedUtilizadoresRoute: typeof AuthenticatedUtilizadoresRoute
 }
 
@@ -391,6 +408,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedNotasRoute: AuthenticatedNotasRoute,
   AuthenticatedPainelRoute: AuthenticatedPainelRoute,
   AuthenticatedPautasRoute: AuthenticatedPautasRoute,
+  AuthenticatedPerfilRoute: AuthenticatedPerfilRoute,
   AuthenticatedUtilizadoresRoute: AuthenticatedUtilizadoresRoute,
 }
 
