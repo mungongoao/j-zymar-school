@@ -97,9 +97,21 @@ function AuthPage() {
       if (error) throw error;
       navigate({ to: "/painel", replace: true });
     } catch (error) {
-      toast.error(error instanceof Error && error.message === "Preencha o identificador e a palavra-passe."
-        ? error.message
-        : "Identificador, telefone/email ou palavra-passe incorrectos.");
+      const message = error instanceof Error ? error.message : "";
+      const mensagensSeguras = [
+        "Preencha o identificador e a palavra-passe.",
+        "Telefone ainda não validado pelo ADM. Utilize o email ou o identificador ID-.",
+        "Esta conta não tem uma credencial de autenticação compatível.",
+        "Configuração de autenticação indisponível.",
+        "Não foi possível validar o telefone.",
+      ];
+      if (mensagensSeguras.includes(message)) {
+        toast.error(message);
+      } else if (message.startsWith("Missing Supabase environment variable(s):")) {
+        toast.error("A configuração do Supabase está incompleta neste ambiente Preview. Verifique os segredos de ligação.");
+      } else {
+        toast.error("Identificador, telefone/email ou palavra-passe incorrectos.");
+      }
     } finally {
       setLoading(false);
     }
