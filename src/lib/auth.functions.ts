@@ -87,8 +87,10 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     }
 
     // O identificador localiza a conta; a palavra-passe continua a ser verificada pelo Auth.
-    const credentials = phoneCanAuthenticate
-      ? { phone: user.phone!, password: data.password }
+    const credentials = isPhone
+      ? phoneCanAuthenticate
+        ? { phone: user.phone!, password: data.password }
+        : null
       : user.email
         ? { email: user.email, password: data.password }
         : null;
