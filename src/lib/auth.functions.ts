@@ -115,3 +115,104 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
       refresh_token: authResult.session.refresh_token,
     };
   });
+
+
+// Cria contas por telefone sem activar o fornecedor de SMS do Supabase.
+// O email técnico existe apenas em auth.users e nunca é devolvido nem mostrado
+// ao utilizador. O email pessoal permanece opcional no perfil.
+export const registarContaComTelefone = createServerFn({ method: "POST" })
+  .validator((input) => z.object({
+    nome: z.string().trim().min(3).max(100),
+    email: z.string().trim().email().max(255).or(z.literal("")),
+    telefone: z.string().trim().min(9).max(20),
+    password: z.string().min(8).max(72),
+    cargo: z.string().trim().min(1).max(40),
+    genero: z.enum(["M", "F"]),
+  }).parse(input))
+  .handler(async ({ data }) => {
+    const digits = data.telefone.replace(/\D/g, "");
+    const telefone = digits.startsWith("244") ? "+" + digits
+      : digits.length === 9 ? "+244" + digits : "+" + digits;
+    if (!/^\+2449\d{8}$/.test(telefone)) {
+      throw new Error("Introduza um número de telefone angolano válido.");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const profiles = supabaseAdmin.from("profiles") as any;
+    const wantedPhone = digits.startsWith("244") ? digits.slice(3) : digits;
+
+    // Verifica duplicados em todos os perfis, sem depender do limite padrão de linhas.
+    const pageSize = 500;
+    let offset = 0;
+    while (true) {
+      const { data: rows, error } = await profiles
+        .select("id,telefone")
+        .not("telefone", "is", null)
+        .range(offset, offset + pageSize - 1);
+      if (error) throw new Error("Não foi possível verificar o número de telefone.");
+      const duplicate = (rows ?? []).some((row: { telefone: string | null }) => {
+        if (!row.telefone) return false;
+        const existingDigits = row.telefone.replace(/\D/g, "");
+        return (existingDigits.startsWith("244") ? existingDigits.slice(3) : existingDigits) === wantedPhone;
+      });
+      if (duplicate) throw new Error("Este número já está associado a uma conta. Utilize outro número ou contacte o ADM.");
+      if (!rows || rows.length < pageSize) break;
+      offset += pageSize;
+    }
+
+    const emailContacto = data.email.trim().toLowerCase();
+    if (emailContacto) {
+      const { data: existingEmails, error: emailError } = await profiles
+        .select("id")
+        .ilike("email", emailContacto)
+        .limit(1);
+      if (emailError) throw new Error("Não foi possível verificar o email.");
+      if (existingEmails?.length) throw new Error("Este email já está associado a uma conta.");
+    }
+
+    const emailInterno = "conta-" + crypto.randomUUID() + "@accounts.internal.invalid";
+    const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
+      email: emailInterno,
+      password: data.password,
+      email_confirm: true,
+      user_metadata: {
+        nome: data.nome.trim(),
+        cargo: data.cargo,
+        genero: data.genero,
+        telefone,
+        email_contacto: emailContacto || null,
+      },
+    });
+
+    if (createError || !created.user) {
+      const detail = createError?.message ?? "";
+      if (/duplicate|unique|already.*(registered|exists)/i.test(detail)) {
+        throw new Error("Este número ou email já está associado a uma conta.");
+      }
+      console.error("[registo] Falha ao criar conta:", { code: createError?.code, message: detail });
+      throw new Error("Não foi possível criar a conta. Verifique os dados e tente novamente.");
+    }
+
+    const userId = created.user.id;
+    const { data: profile, error: profileError } = await profiles
+      .select("id,account_code")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (profileError || !profile) {
+      await supabaseAdmin.auth.admin.deleteUser(userId);
+      console.error("[registo] Perfil não criado pelo trigger:", profileError?.message);
+      throw new Error("Não foi possível concluir o registo. Tente novamente ou contacte o ADM.");
+    }
+
+    const { error: genderError } = await profiles
+      .update({ genero: data.genero })
+      .eq("id", userId);
+    if (genderError) {
+      await supabaseAdmin.auth.admin.deleteUser(userId);
+      console.error("[registo] Falha ao guardar género:", genderError.message);
+      throw new Error("Não foi possível concluir o registo. Tente novamente.");
+    }
+
+    return { accountCode: profile.account_code as string };
+  });
