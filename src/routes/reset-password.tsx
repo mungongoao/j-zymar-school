@@ -62,7 +62,7 @@ function ResetPassword() {
       if (userError || !userData.user) throw new Error("A sessão expirou. Inicie sessão novamente com a palavra-passe temporária.");
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw new Error("Não foi possível actualizar a palavra-passe. Tente novamente.");
-      await concluirAlteracaoObrigatoria({});
+      await concluirAlteracaoObrigatoria();
       await supabase.auth.signOut();
       toast.success("Palavra-passe definida com sucesso. Inicie sessão novamente.");
       window.location.assign("/auth");
