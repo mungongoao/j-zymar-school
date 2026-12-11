@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/notificacoes";
 import { useMe } from "@/lib/dados";
 import { guardarMeuPerfil } from "@/lib/perfil.functions";
 import { Button } from "@/components/ui/button";
