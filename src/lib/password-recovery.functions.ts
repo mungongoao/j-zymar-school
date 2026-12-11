@@ -38,12 +38,28 @@ export const solicitarRecuperacaoAssistida = createServerFn({ method: "POST" })
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
-    if (lookupError) throw new Error("Não foi possível registar o pedido.");
+    if (lookupError) {
+      console.error("[password-recovery] Falha ao consultar pedidos:", {
+        code: lookupError.code,
+        message: lookupError.message,
+        details: lookupError.details,
+        hint: lookupError.hint,
+      });
+      throw new Error("Não foi possível registar o pedido.");
+    }
     const dentroDoLimite = ultimoPedido
       && Date.now() - new Date(ultimoPedido.created_at).getTime() < 15 * 60 * 1000;
     if (!ultimoPedido || (!dentroDoLimite && ultimoPedido.status !== "PENDENTE")) {
       const { error } = await requests.insert({ user_id: conta.id });
-      if (error && error.code !== "23505") throw new Error("Não foi possível registar o pedido.");
+      if (error && error.code !== "23505") {
+        console.error("[password-recovery] Falha ao inserir pedido:", {
+          code: error.code,
+          message: error.message,
+          details: error.details,
+          hint: error.hint,
+        });
+        throw new Error("Não foi possível registar o pedido.");
+      }
     }
     return { ok: true };
   });
