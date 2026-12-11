@@ -3,7 +3,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { Eye, EyeOff, GraduationCap } from "lucide-react";
 import { useInstituicao } from "@/lib/dados";
-import { toast } from "sonner";
+import { toast } from "@/lib/notificacoes";
 import { supabase } from "@/integrations/supabase/client";
 import { solicitarRecuperacaoAssistida } from "@/lib/password-recovery.functions";
 import { SiteFooter } from "@/components/site-footer";
