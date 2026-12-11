@@ -125,42 +125,29 @@ function AuthPage() {
     if (!p.success) return void toast.error(p.error.issues[0]?.message);
     setLoading(true);
     try {
-      const { data: signup, error } = await supabase.auth.signUp({
-        phone: normalizarTelefone(p.data.telefone),
-        password: p.data.senha,
-        options: { data: {
-          nome: p.data.nome, cargo, genero,
-          telefone: normalizarTelefone(p.data.telefone),
-          email_contacto: p.data.email?.trim().toLowerCase() || null,
-        } },
+      const { registarContaComTelefone } = await import("@/lib/auth.functions");
+      const result = await registarContaComTelefone({
+        data: {
+          nome: p.data.nome,
+          email: p.data.email?.trim() ?? "",
+          telefone: p.data.telefone,
+          password: p.data.senha,
+          cargo,
+          genero,
+        },
       });
-      if (error) throw error;
-      if (signup.session) {
-        await supabase.rpc("set_own_gender", { _genero: genero });
-        let accountCode: string | null = null;
-        if (signup.user?.id) {
-          try {
-            const profiles = supabase.from("profiles") as any;
-            const { data: profile } = await profiles
-              .select("account_code")
-              .eq("id", signup.user.id)
-              .maybeSingle();
-            accountCode = profile?.account_code ?? null;
-          } catch {
-            // A criação da conta não deve falhar se a leitura do código estiver indisponível.
-          }
-        }
-        if (accountCode) {
-          toast.success(`Conta criada. O teu identificador único é ${accountCode}. Guarda-o para futuros acessos. Aguarde a credenciação do ADM.`);
-        } else {
-          toast.success("Conta criada. Aguarde a credenciação do ADM. O identificador único ficará disponível após a migração.");
-        }
-      } else {
-        toast.error("O Supabase ainda exige confirmação do telefone. Para este registo sem SMS, o ADM deve desactivar a confirmação de telefone nas definições de Auth.");
-      }
+      toast.success(`Conta criada. O teu identificador único é ${result.accountCode}. Guarda-o para futuros acessos. Aguarde a credenciação do ADM.`);
+      setAba("entrar");
+      setIdentificador(result.accountCode);
+      setSenha("");
+      setNome("");
+      setEmail("");
+      setTelefone("");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível criar a conta.");
-    } finally { setLoading(false); }
+      toast.error(error instanceof Error ? error.message : "Não foi possível criar a conta. Tente novamente.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
