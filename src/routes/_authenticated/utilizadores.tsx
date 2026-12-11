@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageTitle } from "@/components/escola";
 import { TeacherAccessManager } from "@/components/teacher-access-manager";
+import { PasswordRecoveryManager } from "@/components/password-recovery-manager";
 
 export const Route = createFileRoute("/_authenticated/utilizadores")({
   head: () => ({ meta: [{ title: "Utilizadores — J. ZYMAR" }, { name: "description", content: "Gestão de utilizadores." }] }),
@@ -80,6 +81,7 @@ function Utilizadores() {
     <div>
       <PageTitle title="Gestão de Utilizadores"><Button variant="outline" onClick={() => window.location.assign("/lixo")}>Lixo</Button></PageTitle>
       {me.isAdmin && <TeacherAccessManager />}
+      {me.isAdmin && <PasswordRecoveryManager />}
       <Table>
         <TableHeader><TableRow><TableHead>Nome</TableHead><TableHead>Email</TableHead><TableHead>Telefone</TableHead><TableHead>Estado</TableHead><TableHead>Validação do telefone</TableHead><TableHead>Cargo</TableHead><TableHead className="text-right">Acções</TableHead></TableRow></TableHeader>
         <TableBody>
