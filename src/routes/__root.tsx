@@ -120,6 +120,10 @@ function RootComponent() {
     const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
     const recovery = /(?:type=recovery|token_hash=|access_token=|code=)/.test(window.location.search + window.location.hash);
     async function checkEntry() {
+      if (active && !recovery && navigation?.type === "reload" && ["/auth", "/register", "/registar"].includes(initialPath)) {
+        await router.navigate({ to: "/", replace: true });
+        return;
+      }
       const { data } = await supabase.auth.getSession();
       if (active && !recovery && entradaExterna(initialPath, !!data.session, navigation?.type === "reload")) {
         await router.navigate({ to: "/painel", replace: true });
