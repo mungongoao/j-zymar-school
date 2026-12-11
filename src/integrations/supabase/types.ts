@@ -22,6 +22,7 @@ export type Database = {
           trimestre: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           faltas?: number
           id?: string
@@ -60,6 +61,7 @@ export type Database = {
           trimestre: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           exame_escrito?: number | null
           exame_oral?: number | null
@@ -110,6 +112,7 @@ export type Database = {
           id: string
           student_id: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           guardian_id: string
@@ -156,6 +159,7 @@ export type Database = {
           pauta_pedagogico: string
           republica: string
         }
+        ComputedFields: never
         Insert: {
           ano_lectivo?: string
           boletim_coord_manha?: string
@@ -190,36 +194,83 @@ export type Database = {
         }
         Relationships: []
       }
+      password_recovery_requests: {
+        Row: {
+          created_at: string
+          handled_at: string | null
+          handled_by: string | null
+          id: string
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          handled_at?: string | null
+          handled_by?: string | null
+          id?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
+          account_code: string
           cargo_pretendido: string
           created_at: string
           deleted_at: string | null
-          email: string
+          email: string | null
           genero: string | null
           id: string
+          must_change_password: boolean
           nome: string
           status: string
+          telefone: string | null
+          telefone_status: string
+          telefone_validado_em: string | null
+          telefone_validado_por: string | null
         }
+        ComputedFields: never
         Insert: {
+          account_code?: string
           cargo_pretendido?: string
           created_at?: string
           deleted_at?: string | null
-          email?: string
+          email?: string | null
           genero?: string | null
           id: string
+          must_change_password?: boolean
           nome?: string
           status?: string
+          telefone?: string | null
+          telefone_status?: string
+          telefone_validado_em?: string | null
+          telefone_validado_por?: string | null
         }
         Update: {
+          account_code?: string
           cargo_pretendido?: string
           created_at?: string
           deleted_at?: string | null
-          email?: string
+          email?: string | null
           genero?: string | null
           id?: string
+          must_change_password?: boolean
           nome?: string
           status?: string
+          telefone?: string | null
+          telefone_status?: string
+          telefone_validado_em?: string | null
+          telefone_validado_por?: string | null
         }
         Relationships: []
       }
@@ -237,6 +288,7 @@ export type Database = {
           telefone: string
           turma: string
         }
+        ComputedFields: never
         Insert: {
           bi?: string
           classe: string
@@ -274,6 +326,7 @@ export type Database = {
           nome: string
           ordem: number
         }
+        ComputedFields: never
         Insert: {
           classe: string
           created_at?: string
@@ -292,6 +345,46 @@ export type Database = {
         }
         Relationships: []
       }
+      teacher_access_control: {
+        Row: {
+          allowed_weekdays: number[]
+          enabled: boolean
+          updated_at: string
+          updated_by: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_weekdays?: number[]
+          enabled?: boolean
+          updated_at?: string
+          updated_by?: string | null
+          user_id: string
+        }
+        Update: {
+          allowed_weekdays?: number[]
+          enabled?: boolean
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "teacher_access_control_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_access_control_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       teacher_assignments: {
         Row: {
           id: string
@@ -299,6 +392,7 @@ export type Database = {
           turmas: string[]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           subject_id: string
@@ -321,12 +415,49 @@ export type Database = {
           },
         ]
       }
+      teacher_daily_usage: {
+        Row: {
+          last_heartbeat_at: string | null
+          session_active: boolean
+          updated_at: string
+          usage_date: string
+          used_seconds: number
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          last_heartbeat_at?: string | null
+          session_active?: boolean
+          updated_at?: string
+          usage_date: string
+          used_seconds?: number
+          user_id: string
+        }
+        Update: {
+          last_heartbeat_at?: string | null
+          session_active?: boolean
+          updated_at?: string
+          usage_date?: string
+          used_seconds?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "teacher_daily_usage_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           id: string
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -353,6 +484,14 @@ export type Database = {
         Args: { _student: number; _subject: string; _uid: string }
         Returns: boolean
       }
+      can_view_grade: {
+        Args: { _student: number; _subject: string; _uid: string }
+        Returns: boolean
+      }
+      can_view_student: {
+        Args: { _student: number; _uid: string }
+        Returns: boolean
+      }
       can_view_subject: {
         Args: { _subject: string; _user_id: string }
         Returns: boolean
@@ -375,17 +514,70 @@ export type Database = {
         Returns: boolean
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
-      purgar_lixo_expirado: { Args: never; Returns: undefined }
+      purgar_lixo_expirado: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       restaurar_utilizador: { Args: { _uid: string }; Returns: undefined }
       revogar_usuario: { Args: { _uid: string }; Returns: undefined }
+      set_all_teachers_access: { Args: { _enabled: boolean }; Returns: number }
       set_own_gender: { Args: { _genero: string }; Returns: undefined }
+      set_teacher_access: {
+        Args: { _allowed_weekdays?: number[]; _enabled: boolean; _uid: string }
+        Returns: undefined
+      }
       staff_teacher_statistics: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           genero: string
           subject_id: string
           user_id: string
         }[]
+      }
+      teacher_daily_limit_seconds: { Args: { _at?: string }; Returns: number }
+      teacher_usage_heartbeat: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          allowed_weekdays: number[]
+          enabled: boolean
+          limit_seconds: number
+          remaining_seconds: number
+          session_active: boolean
+          usage_date: string
+          used_seconds: number
+        }[]
+      }
+      teacher_usage_pause: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      teacher_usage_start: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          allowed_weekdays: number[]
+          enabled: boolean
+          limit_seconds: number
+          remaining_seconds: number
+          session_active: boolean
+          usage_date: string
+          used_seconds: number
+        }[]
+      }
+      teacher_usage_status: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          allowed_weekdays: number[]
+          enabled: boolean
+          limit_seconds: number
+          remaining_seconds: number
+          session_active: boolean
+          usage_date: string
+          used_seconds: number
+        }[]
+      }
+      validar_telefone_utilizador: {
+        Args: { p_user_id: string }
+        Returns: boolean
       }
     }
     Enums: {
