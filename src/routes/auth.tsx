@@ -5,6 +5,7 @@ import { Eye, EyeOff, GraduationCap } from "lucide-react";
 import { useInstituicao } from "@/lib/dados";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { solicitarRecuperacaoAssistida } from "@/lib/password-recovery.functions";
 import { SiteFooter } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,22 +54,22 @@ function AuthPage() {
   const [aba, setAba] = useState("entrar");
   const [mostrar, setMostrar] = useState(false);
   const [recuperar, setRecuperar] = useState(false);
+  const [recuperacaoIdentificador, setRecuperacaoIdentificador] = useState("");
   const [enviado, setEnviado] = useState(false);
   const { data: inst } = useInstituicao();
 
   async function recuperarConta(e: React.FormEvent) {
     e.preventDefault();
     if (loading) return;
+    const identifier = recuperacaoIdentificador.trim();
+    if (identifier.length < 3) return void toast.error("Introduza o seu telefone ou identificador único.");
     setLoading(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: `${window.location.origin}/reset-password`,
-      });
-      if (error) throw error;
+      await solicitarRecuperacaoAssistida({ data: { identifier } });
       setEnviado(true);
-      toast.success("Se existir uma conta associada, receberá um link de recuperação no email.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível enviar o email de recuperação.");
+      toast.success("Se os dados corresponderem a uma conta, o pedido ficará disponível para análise do ADM.");
+    } catch {
+      toast.error("Não foi possível registar o pedido. Tente novamente mais tarde.");
     } finally {
       setLoading(false);
     }
@@ -95,7 +96,11 @@ function AuthPage() {
       });
       const { error } = await supabase.auth.setSession(tokens);
       if (error) throw error;
-      navigate({ to: "/painel", replace: true });
+      const { data: current } = await supabase.auth.getUser();
+      const { data: profile } = current.user
+        ? await (supabase.from("profiles") as any).select("must_change_password").eq("id", current.user.id).maybeSingle()
+        : { data: null };
+      navigate({ to: profile?.must_change_password ? "/reset-password" : "/painel", replace: true });
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       const mensagensSeguras = [
@@ -174,13 +179,13 @@ function AuthPage() {
         <CardContent>
           {recuperar ? <form onSubmit={recuperarConta} className="space-y-4">
             <div>
-              <Label htmlFor="recovery-email">Email</Label>
-              <Input id="recovery-email" name="recovery-email" type="email" required disabled={enviado} value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Label htmlFor="recovery-identifier">Telefone ou identificador único</Label>
+              <Input id="recovery-identifier" name="recovery-identifier" type="text" autoComplete="username" required disabled={enviado} placeholder="Telefone ou ID-..." value={recuperacaoIdentificador} onChange={(e) => setRecuperacaoIdentificador(e.target.value)} />
             </div>
-            {enviado && <p className="text-sm text-muted-foreground">Verifique a sua caixa de entrada e a pasta de spam. Abra o link recebido para definir uma nova palavra-passe. Se não receber, confirme o endereço e tente novamente mais tarde.</p>}
-            {!enviado && <Button className="w-full" disabled={loading}>Enviar link de recuperação</Button>}
-            {enviado && <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={() => { setEnviado(false); }}>Enviar novamente</Button>}
-            <Button type="button" variant="ghost" className="w-full" onClick={() => { setRecuperar(false); setEnviado(false); }}>Voltar</Button>
+            {enviado && <p className="text-sm text-muted-foreground">Pedido registado. Contacte o ADM da instituição para confirmar a sua identidade e acompanhar a recuperação. Não será enviado qualquer email ou SMS.</p>}
+            {!enviado && <Button className="w-full" disabled={loading}>Solicitar recuperação ao ADM</Button>}
+            {enviado && <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={() => { setEnviado(false); }}>Novo pedido</Button>}
+            <Button type="button" variant="ghost" className="w-full" onClick={() => { setRecuperar(false); setEnviado(false); setRecuperacaoIdentificador(""); }}>Voltar</Button>
           </form> : <Tabs value={aba} onValueChange={setAba}>
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="entrar">Entrar</TabsTrigger>
