@@ -2,42 +2,16 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
-function normalizarTelefone(valor: string) {
-  const digits = valor.trim().replace(/\D/g, "");
-  return digits.startsWith("244") ? digits.slice(3) : digits;
-}
-
 async function localizarConta(identifier: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const profiles = supabaseAdmin.from("profiles") as any;
-  if (/^ID-[A-F0-9]{12,16}$/i.test(identifier)) {
-    const { data, error } = await profiles
-      .select("id,account_code,telefone,nome,status,deleted_at")
-      .eq("account_code", identifier.toUpperCase())
-      .limit(2);
-    if (error || !data || data.length !== 1) return null;
-    return data[0];
-  }
-
-  const wanted = normalizarTelefone(identifier);
-  if (wanted.length < 9) return null;
-  const matches: any[] = [];
-  const pageSize = 1000;
-  for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await profiles
-      .select("id,account_code,telefone,nome,status,deleted_at")
-      .not("telefone", "is", null)
-      .range(offset, offset + pageSize - 1);
-    if (error) throw new Error("Não foi possível registar o pedido.");
-    for (const row of data ?? []) {
-      if (row.telefone && normalizarTelefone(row.telefone) === wanted) {
-        matches.push(row);
-        if (matches.length > 1) break;
-      }
-    }
-    if (matches.length > 1 || !data || data.length < pageSize) break;
-  }
-  return matches.length === 1 ? matches[0] : null;
+  if (!/^ID-[A-F0-9]{12,16}$/i.test(identifier.trim())) return null;
+  const { data, error } = await profiles
+    .select("id,account_code,telefone,nome,status,deleted_at")
+    .eq("account_code", identifier.trim().toUpperCase())
+    .limit(2);
+  if (error || !data || data.length !== 1) return null;
+  return data[0];
 }
 
 async function exigirAdm(context: { supabase: any; userId: string }) {
@@ -54,7 +28,7 @@ export const solicitarRecuperacaoAssistida = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data }) => {
     const conta = await localizarConta(data.identifier);
-    // Resposta genérica: não revela se o ID/telefone existe.
+    // Resposta genérica: não revela se o ID existe.
     if (!conta || conta.deleted_at) return { ok: true };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const requests = supabaseAdmin.from("password_recovery_requests" as any) as any;
