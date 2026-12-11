@@ -53,9 +53,10 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
       if (matches.length > 1) {
         throw new Error("Este telefone está associado a mais de uma conta. Inicie sessão com o identificador único (ID-...).");
       }
-      accountId = matches.length === 1 ? matches[0].id : null;
-      profilePhone = matches.length === 1 ? matches[0].telefone : null;
-      profilePhoneStatus = matches.length === 1 ? matches[0].telefone_status : null;
+      const match = matches[0];
+      accountId = match?.id ?? null;
+      profilePhone = match?.telefone ?? null;
+      profilePhoneStatus = match?.telefone_status ?? null;
     } else {
       const query = isCode
         ? profiles.select("id, telefone, telefone_status").eq("account_code", identifier.toUpperCase())
@@ -64,9 +65,11 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
       if (error || !matches || matches.length !== 1) {
         throw new Error("Identificador ou palavra-passe incorrectos.");
       }
-      accountId = matches[0].id;
-      profilePhone = matches[0].telefone ?? null;
-      profilePhoneStatus = matches[0].telefone_status ?? null;
+      const match = matches[0];
+      if (!match) throw new Error("Identificador ou palavra-passe incorrectos.");
+      accountId = match.id;
+      profilePhone = match.telefone ?? null;
+      profilePhoneStatus = match.telefone_status ?? null;
     }
 
     if (!accountId) throw new Error("Identificador ou palavra-passe incorrectos.");

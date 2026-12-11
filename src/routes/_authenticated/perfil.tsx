@@ -58,7 +58,7 @@ function Perfil() {
   }
 
   if (isLoading) return <p className="text-muted-foreground">A carregar perfil…</p>;
-  if (!me?.profile) return <p>Não foi possível carregar os dados da conta.</p>;
+  if (!profile) return <p>Não foi possível carregar os dados da conta.</p>;
 
   return (
     <div className="max-w-2xl space-y-6">
