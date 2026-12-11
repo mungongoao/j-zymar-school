@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 function normalizarTelefone(valor: string) {
-  const digits = valor.trim().replace(/\\D/g, "");
+  const digits = valor.trim().replace(/\D/g, "");
   return digits.startsWith("244") ? digits.slice(3) : digits;
 }
 
@@ -57,17 +57,15 @@ export const solicitarRecuperacaoAssistida = createServerFn({ method: "POST" })
     // Resposta genérica: não revela se o ID/telefone existe.
     if (!conta || conta.deleted_at) return { ok: true };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: pendente, error: lookupError } = await supabaseAdmin
-      .from("password_recovery_requests")
+    const requests = supabaseAdmin.from("password_recovery_requests" as any) as any;
+    const { data: pendente, error: lookupError } = await requests
       .select("id")
       .eq("user_id", conta.id)
       .eq("status", "PENDENTE")
       .maybeSingle();
     if (lookupError) throw new Error("Não foi possível registar o pedido.");
     if (!pendente) {
-      const { error } = await supabaseAdmin
-        .from("password_recovery_requests")
-        .insert({ user_id: conta.id });
+      const { error } = await requests.insert({ user_id: conta.id });
       if (error && error.code !== "23505") throw new Error("Não foi possível registar o pedido.");
     }
     return { ok: true };
@@ -78,21 +76,21 @@ export const listarPedidosRecuperacao = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await exigirAdm(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: pedidos, error } = await supabaseAdmin
-      .from("password_recovery_requests")
+    const requests = supabaseAdmin.from("password_recovery_requests" as any) as any;
+    const { data: pedidos, error } = await requests
       .select("id,user_id,status,created_at")
       .eq("status", "PENDENTE")
       .order("created_at", { ascending: true });
     if (error) throw new Error("Não foi possível carregar os pedidos.");
-    const ids = (pedidos ?? []).map((p) => p.user_id);
+    const ids = (pedidos ?? []).map((p: any) => p.user_id);
     if (!ids.length) return [];
-    const { data: perfis, error: profileError } = await supabaseAdmin
-      .from("profiles")
+    const profiles = supabaseAdmin.from("profiles") as any;
+    const { data: perfis, error: profileError } = await profiles
       .select("id,nome,telefone,account_code,status")
       .in("id", ids);
     if (profileError) throw new Error("Não foi possível carregar os dados dos pedidos.");
-    const porId = new Map((perfis ?? []).map((p) => [p.id, p]));
-    return (pedidos ?? []).map((p) => ({ ...p, profile: porId.get(p.user_id) ?? null }));
+    const porId = new Map((perfis ?? []).map((p: any) => [p.id, p]));
+    return (pedidos ?? []).map((p: any) => ({ ...p, profile: porId.get(p.user_id) ?? null }));
   });
 
 export const aprovarRecuperacaoAssistida = createServerFn({ method: "POST" })
@@ -101,8 +99,9 @@ export const aprovarRecuperacaoAssistida = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await exigirAdm(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: pedido, error: requestError } = await supabaseAdmin
-      .from("password_recovery_requests")
+    const requests = supabaseAdmin.from("password_recovery_requests" as any) as any;
+    const profiles = supabaseAdmin.from("profiles") as any;
+    const { data: pedido, error: requestError } = await requests
       .select("id,user_id,status")
       .eq("id", data.requestId)
       .eq("status", "PENDENTE")
@@ -110,28 +109,30 @@ export const aprovarRecuperacaoAssistida = createServerFn({ method: "POST" })
     if (requestError || !pedido) throw new Error("Este pedido já foi tratado ou não existe.");
 
     const temporaryPassword = `Tmp-${crypto.randomUUID().replace(/-/g, "")}-A9!`;
-    const { error: profileError } = await supabaseAdmin
-      .from("profiles")
+    const { error: claimError } = await requests
+      .update({ status: "CONCLUIDO", handled_at: new Date().toISOString(), handled_by: context.userId })
+      .eq("id", pedido.id)
+      .eq("status", "PENDENTE")
+      .select("id")
+      .maybeSingle();
+    if (claimError) throw new Error("Não foi possível reservar este pedido para tratamento.");
+
+    const { error: profileError } = await profiles
       .update({ must_change_password: true })
       .eq("id", pedido.user_id);
-    if (profileError) throw new Error("Não foi possível preparar a conta para recuperação.");
+    if (profileError) {
+      await requests.update({ status: "PENDENTE", handled_at: null, handled_by: null }).eq("id", pedido.id);
+      throw new Error("Não foi possível preparar a conta para recuperação.");
+    }
 
     const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(
       pedido.user_id,
       { password: temporaryPassword },
     );
     if (authError) {
-      await supabaseAdmin.from("profiles").update({ must_change_password: false }).eq("id", pedido.user_id);
+      await profiles.update({ must_change_password: false }).eq("id", pedido.user_id);
+      await requests.update({ status: "PENDENTE", handled_at: null, handled_by: null }).eq("id", pedido.id);
       throw new Error("Não foi possível gerar a palavra-passe temporária.");
-    }
-
-    const { error: finishError } = await supabaseAdmin
-      .from("password_recovery_requests")
-      .update({ status: "CONCLUIDO", handled_at: new Date().toISOString(), handled_by: context.userId })
-      .eq("id", pedido.id)
-      .eq("status", "PENDENTE");
-    if (finishError) {
-      throw new Error("A palavra-passe foi redefinida, mas não foi possível concluir o registo. Contacte o suporte técnico.");
     }
     // A palavra-passe temporária só é devolvida nesta resposta e não é armazenada.
     return { temporaryPassword };
@@ -143,8 +144,8 @@ export const rejeitarRecuperacaoAssistida = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await exigirAdm(context);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: pedido, error } = await supabaseAdmin
-      .from("password_recovery_requests")
+    const requests = supabaseAdmin.from("password_recovery_requests" as any) as any;
+    const { data: pedido, error } = await requests
       .update({ status: "REJEITADO", handled_at: new Date().toISOString(), handled_by: context.userId })
       .eq("id", data.requestId)
       .eq("status", "PENDENTE")
@@ -158,8 +159,8 @@ export const concluirAlteracaoObrigatoria = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error } = await supabaseAdmin
-      .from("profiles")
+    const profiles = supabaseAdmin.from("profiles") as any;
+    const { error } = await profiles
       .update({ must_change_password: false })
       .eq("id", context.userId);
     if (error) throw new Error("A palavra-passe foi alterada, mas não foi possível concluir a activação da conta.");
