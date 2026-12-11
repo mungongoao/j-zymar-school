@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { concluirAlteracaoObrigatoria } from "@/lib/password-recovery.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -62,7 +61,6 @@ function ResetPassword() {
       if (userError || !userData.user) throw new Error("A sessão expirou. Inicie sessão novamente com a palavra-passe temporária.");
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw new Error("Não foi possível actualizar a palavra-passe. Tente novamente.");
-      await concluirAlteracaoObrigatoria();
       await supabase.auth.signOut();
       toast.success("Palavra-passe definida com sucesso. Inicie sessão novamente.");
       window.location.assign("/auth");
