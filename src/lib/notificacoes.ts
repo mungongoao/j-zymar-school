@@ -42,4 +42,12 @@ export function mensagemNotificacaoEmPortugues(valor: unknown): string {
 const erroEmPortugues: typeof sonnerToast.error = (mensagem, opcoes) =>
   sonnerToast.error(mensagemNotificacaoEmPortugues(mensagem), opcoes);
 
-export const toast = Object.assign(sonnerToast, { error: erroEmPortugues });
+// Proxy preserva a API original do Sonner sem modificar o objecto global.
+// Assim, success/info/loading/promise continuam a funcionar normalmente.
+export const toast: typeof sonnerToast = new Proxy(sonnerToast, {
+  get(target, property) {
+    if (property === "error") return erroEmPortugues;
+    const value = Reflect.get(target, property, target);
+    return typeof value === "function" ? value.bind(target) : value;
+  },
+});
