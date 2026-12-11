@@ -58,13 +58,16 @@ export const solicitarRecuperacaoAssistida = createServerFn({ method: "POST" })
     if (!conta || conta.deleted_at) return { ok: true };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const requests = supabaseAdmin.from("password_recovery_requests" as any) as any;
-    const { data: pendente, error: lookupError } = await requests
-      .select("id")
+    const { data: ultimoPedido, error: lookupError } = await requests
+      .select("id,created_at,status")
       .eq("user_id", conta.id)
-      .eq("status", "PENDENTE")
+      .order("created_at", { ascending: false })
+      .limit(1)
       .maybeSingle();
     if (lookupError) throw new Error("Não foi possível registar o pedido.");
-    if (!pendente) {
+    const dentroDoLimite = ultimoPedido
+      && Date.now() - new Date(ultimoPedido.created_at).getTime() < 15 * 60 * 1000;
+    if (!ultimoPedido || (!dentroDoLimite && ultimoPedido.status !== "PENDENTE")) {
       const { error } = await requests.insert({ user_id: conta.id });
       if (error && error.code !== "23505") throw new Error("Não foi possível registar o pedido.");
     }
@@ -89,7 +92,7 @@ export const listarPedidosRecuperacao = createServerFn({ method: "GET" })
       .select("id,nome,telefone,account_code,status")
       .in("id", ids);
     if (profileError) throw new Error("Não foi possível carregar os dados dos pedidos.");
-    const porId = new Map((perfis ?? []).map((p: any) => [p.id, p]));
+    const porId = new Map<string, any>((perfis ?? []).map((p: any) => [p.id, p] as [string, any]));
     return (pedidos ?? []).map((p: any) => ({ ...p, profile: porId.get(p.user_id) ?? null }));
   });
 
@@ -109,13 +112,13 @@ export const aprovarRecuperacaoAssistida = createServerFn({ method: "POST" })
     if (requestError || !pedido) throw new Error("Este pedido já foi tratado ou não existe.");
 
     const temporaryPassword = `Tmp-${crypto.randomUUID().replace(/-/g, "")}-A9!`;
-    const { error: claimError } = await requests
+    const { data: claimed, error: claimError } = await requests
       .update({ status: "CONCLUIDO", handled_at: new Date().toISOString(), handled_by: context.userId })
       .eq("id", pedido.id)
       .eq("status", "PENDENTE")
       .select("id")
       .maybeSingle();
-    if (claimError) throw new Error("Não foi possível reservar este pedido para tratamento.");
+    if (claimError || !claimed) throw new Error("Este pedido já foi tratado por outro ADM.");
 
     const { error: profileError } = await profiles
       .update({ must_change_password: true })
