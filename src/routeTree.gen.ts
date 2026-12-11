@@ -158,6 +158,7 @@ export interface FileRoutesByTo {
   '/notas': typeof AuthenticatedNotasRoute
   '/painel': typeof AuthenticatedPainelRoute
   '/pautas': typeof AuthenticatedPautasRoute
+  '/perfil': typeof AuthenticatedPerfilRoute
   '/utilizadores': typeof AuthenticatedUtilizadoresRoute
   '/api/public/jobs/purgar-lixo': typeof ApiPublicJobsPurgarLixoRoute
 }
@@ -178,6 +179,7 @@ export interface FileRoutesById {
   '/_authenticated/notas': typeof AuthenticatedNotasRoute
   '/_authenticated/painel': typeof AuthenticatedPainelRoute
   '/_authenticated/pautas': typeof AuthenticatedPautasRoute
+  '/_authenticated/perfil': typeof AuthenticatedPerfilRoute
   '/_authenticated/utilizadores': typeof AuthenticatedUtilizadoresRoute
   '/api/public/jobs/purgar-lixo': typeof ApiPublicJobsPurgarLixoRoute
 }
@@ -217,6 +219,7 @@ export interface FileRouteTypes {
     | '/notas'
     | '/painel'
     | '/pautas'
+    | '/perfil'
     | '/utilizadores'
     | '/api/public/jobs/purgar-lixo'
   id:
