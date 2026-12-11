@@ -6,7 +6,7 @@ import { Printer } from "lucide-react";
 import { useAlunos, useInstituicao, useMe, useFaltasClasse } from "@/lib/dados";
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/notificacoes";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
