@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Printer, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { toast } from "sonner";
+import { toast } from "@/lib/notificacoes";
 import { GuardarDocumento } from "@/components/guardar-documento";
 import { useAlunos, useDisciplinas, useInstituicao, useMe, useNotasClasse, useFaltasClasse, type Aluno, type FaltaRow } from "@/lib/dados";
 import {
