@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Download } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from "@/lib/notificacoes";
 import { Button } from "@/components/ui/button";
 import { useMe } from "@/lib/dados";
 import type { PaperSize } from "exceljs";
