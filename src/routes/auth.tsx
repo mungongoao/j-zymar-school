@@ -96,11 +96,8 @@ function AuthPage() {
       });
       const { error } = await supabase.auth.setSession(tokens);
       if (error) throw error;
-      const { data: current } = await supabase.auth.getUser();
-      const { data: profile } = current.user
-        ? await (supabase.from("profiles") as any).select("must_change_password").eq("id", current.user.id).maybeSingle()
-        : { data: null };
-      navigate({ to: profile?.must_change_password ? "/reset-password" : "/painel", replace: true });
+      // A palavra-passe temporária permite o acesso normal; a alteração fica ao critério do utilizador no perfil.
+      navigate({ to: "/painel", replace: true });
     } catch (error) {
       const message = error instanceof Error ? error.message : "";
       const mensagensSeguras = [
