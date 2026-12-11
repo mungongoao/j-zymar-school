@@ -62,7 +62,7 @@ function AuthPage() {
     e.preventDefault();
     if (loading) return;
     const identifier = recuperacaoIdentificador.trim();
-    if (identifier.length < 3) return void toast.error("Introduza o seu telefone ou identificador único.");
+    if (!/^ID-[A-F0-9]{12,16}$/i.test(identifier)) return void toast.error("Introduza um ID de login válido (ID-...).");
     setLoading(true);
     try {
       await solicitarRecuperacaoAssistida({ data: { identifier } });
@@ -179,8 +179,8 @@ function AuthPage() {
         <CardContent>
           {recuperar ? <form onSubmit={recuperarConta} className="space-y-4">
             <div>
-              <Label htmlFor="recovery-identifier">Telefone ou identificador único</Label>
-              <Input id="recovery-identifier" name="recovery-identifier" type="text" autoComplete="username" required disabled={enviado} placeholder="Telefone ou ID-..." value={recuperacaoIdentificador} onChange={(e) => setRecuperacaoIdentificador(e.target.value)} />
+              <Label htmlFor="recovery-identifier">ID de login</Label>
+              <Input id="recovery-identifier" name="recovery-identifier" type="text" autoComplete="username" required disabled={enviado} placeholder="ID-..." value={recuperacaoIdentificador} onChange={(e) => setRecuperacaoIdentificador(e.target.value)} />
             </div>
             {enviado && <p className="text-sm text-muted-foreground">Pedido registado. Contacte o ADM da instituição para confirmar a sua identidade e acompanhar a recuperação. Não será enviado qualquer email ou SMS.</p>}
             {!enviado && <Button className="w-full" disabled={loading}>Solicitar recuperação ao ADM</Button>}
