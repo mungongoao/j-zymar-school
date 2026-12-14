@@ -139,7 +139,7 @@ function Pautas() {
                             if (qual) return <td key={t}>{n?.qualitativo ?? ""}</td>;
                             const mt = mediaTrimestral(n, classe);
                             if (exame && t === 3) return [<td key="mact3" className={cls(n?.mac ?? null)}>{fmtMini(n?.mac)}</td>, <td key="mt3" className={cls(mt)}><b>{fmtMini(mt)}</b></td>];
-                            return [<td key={`a${t}`} className={cls(n?.mac ?? null)}>{fmtMini(n?.mac)}</td>, <td key={`b${t}`} className={cls(n?.npt ?? null)}>{fmtMini(n?.npt)}</td>, <td key={`c${t}`} className={cls(mt)}><b>{fmt(mt)}</b></td>];
+                            return [<td key={`a${t}`} className={cls(n?.mac ?? null)}>{fmtMini(n?.mac)}</td>, <td key={`b${t}`} className={cls(n?.npt ?? null)}>{fmtMini(n?.npt)}</td>, <td key={`c${t}`} className={cls(mt)}><b>{fmtMini(mt)}</b></td>];
                           })}
                           {!qual && exame && <td className={cls(r.exame)}>{fmtMini(r.exame)}</td>}
                           {!qual && <td className={cls(r.mfd)}><b>{fmtMini(r.mfd)}</b></td>}
