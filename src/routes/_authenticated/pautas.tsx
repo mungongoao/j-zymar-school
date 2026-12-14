@@ -66,6 +66,7 @@ function Pautas() {
   const exame = isClasseExame(classe);
   const min = notaMinima(classe);
   const cls = (v: number | null) => (v == null ? "" : v < min ? "neg" : "pos");
+  const fmtMini = (n: number | null | undefined) => (n == null ? "" : fmt(n));
   const disciplina = disciplinasMini.find((d) => d.id === disc);
 
   const titulo = tipo === "mini" ? "Mini-Pauta" : tipo === "tri" ? `Pauta do ${tri}º Trimestre` : "Pauta Final";
@@ -135,14 +136,14 @@ function Pautas() {
                           <td>{i + 1}</td><td className="esq" title={a.nome}>{nomeMiniPauta(a.nome)}</td><td>{a.genero}</td>
                           {[1, 2, 3].map((t) => {
                             const n = nt(a.id, disciplina.id, t);
-                            if (qual) return <td key={t}>{n?.qualitativo ?? "—"}</td>;
+                            if (qual) return <td key={t}>{n?.qualitativo ?? ""}</td>;
                             const mt = mediaTrimestral(n, classe);
-                            if (exame && t === 3) return [<td key="mact3" className={cls(n?.mac ?? null)}>{fmt(n?.mac)}</td>, <td key="mt3" className={cls(mt)}><b>{fmt(mt)}</b></td>];
-                            return [<td key={`a${t}`} className={cls(n?.mac ?? null)}>{fmt(n?.mac)}</td>, <td key={`b${t}`} className={cls(n?.npt ?? null)}>{fmt(n?.npt)}</td>, <td key={`c${t}`} className={cls(mt)}><b>{fmt(mt)}</b></td>];
+                            if (exame && t === 3) return [<td key="mact3" className={cls(n?.mac ?? null)}>{fmtMini(n?.mac)}</td>, <td key="mt3" className={cls(mt)}><b>{fmtMini(mt)}</b></td>];
+                            return [<td key={`a${t}`} className={cls(n?.mac ?? null)}>{fmtMini(n?.mac)}</td>, <td key={`b${t}`} className={cls(n?.npt ?? null)}>{fmtMini(n?.npt)}</td>, <td key={`c${t}`} className={cls(mt)}><b>{fmt(mt)}</b></td>];
                           })}
-                          {!qual && exame && <td className={cls(r.exame)}>{fmt(r.exame)}</td>}
-                          {!qual && <td className={cls(r.mfd)}><b>{fmt(r.mfd)}</b></td>}
-                          {!qual && exame && <td className={cls(r.mf)}><b>{fmt(r.mf)}</b></td>}
+                          {!qual && exame && <td className={cls(r.exame)}>{fmtMini(r.exame)}</td>}
+                          {!qual && <td className={cls(r.mfd)}><b>{fmtMini(r.mfd)}</b></td>}
+                          {!qual && exame && <td className={cls(r.mf)}><b>{fmtMini(r.mf)}</b></td>}
                           <td>{exame ? (r.positiva == null ? "" : r.positiva ? "Apto" : "Não Apto") : (r.positiva == null ? "" : r.positiva ? "Positiva" : "Negativa")}</td>
                         </tr>
                       );
