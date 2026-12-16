@@ -41,14 +41,6 @@ function Notas() {
   const [rascunhos, setRascunhos] = useState<Record<string, Record<number, Linha>>>({});
   const contexto = `${classe}|${turma}|${disc}|${tri}`;
   const linhas = rascunhos[contexto] ?? {};
-  const linhaAtual = (a: (typeof visiveis)[number]): Linha => {
-    const editada = linhas[a.id];
-    if (editada) return editada;
-    const n = notas?.find((x) => x.student_id === a.id && x.subject_id === disc && x.trimestre === Number(tri));
-    return n
-      ? { mac: n.mac?.toString() ?? "", npt: n.npt?.toString() ?? "", qualitativo: n.qualitativo ?? "", exame_escrito: n.exame_escrito?.toString() ?? "", exame_oral: n.exame_oral?.toString() ?? "", faltas: String(n.faltas ?? 0) }
-      : { ...vazia };
-  };
 
   const permitidas = useMemo(
     () => (disciplinas ?? []).filter((d) => me?.isStaff || me?.isCoordenador || atrib?.some((a) => a.subject_id === d.id)),
@@ -61,6 +53,14 @@ function Notas() {
     return atribuicoesDaClasse.some((at) => !at.turmas?.length || at.turmas.includes(a.turma));
   }), [alunos, turma, me, atrib, permitidas]);
   const disciplina = permitidas.find((d) => d.id === disc);
+  const linhaAtual = (a: (typeof visiveis)[number]): Linha => {
+    const editada = linhas[a.id];
+    if (editada) return editada;
+    const n = notas?.find((x) => x.student_id === a.id && x.subject_id === disc && x.trimestre === Number(tri));
+    return n
+      ? { mac: n.mac?.toString() ?? "", npt: n.npt?.toString() ?? "", qualitativo: n.qualitativo ?? "", exame_escrito: n.exame_escrito?.toString() ?? "", exame_oral: n.exame_oral?.toString() ?? "", faltas: String(n.faltas ?? 0) }
+      : { ...vazia };
+  };
   const alunosFiltrados = visiveis.filter((a) => !pesquisa.trim() || a.nome.toLocaleLowerCase("pt").includes(pesquisa.trim().toLocaleLowerCase("pt")));
   const max = escalaMax(classe);
   const qual = isQualitativa(classe);
