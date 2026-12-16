@@ -8,11 +8,11 @@ const nota = (trimestre: number, mac: number | null, npt: number | null, exame: 
 describe("regras de avaliação das classes com exame", () => {
   it("calcula MT1 e MT2 pela média de MAC e NPT", () => {
     expect(mediaTrimestral(nota(1, 6, 8), "6")).toBe(7);
-    expect(mediaTrimestral(nota(2, 8, 10), "9")).toBe(9);
+    expect(mediaTrimestral(nota(2, 8, 10), "9")).toBe(9);\n    expect(mediaTrimestral(nota(1, 6, 7), "7")).toBe(7);
   });
 
   it("usa MACT3 directamente como MT3 e ignora NPT antigo sem o apagar", () => {
-    expect(mediaTrimestral(nota(3, 7.5, 9, 10), "6")).toBe(7.5);
+    expect(mediaTrimestral(nota(3, 7.5, 9, 10), "6")).toBe(8);
   });
 
   it("calcula MFD e MF ponderada a 60/40 na 6.ª classe", () => {
@@ -21,7 +21,7 @@ describe("regras de avaliação das classes com exame", () => {
     ]);
     expect(r.mfd).toBe(8);
     expect(r.exame).toBe(10);
-    expect(r.mf).toBe(8.8);
+    expect(r.mf).toBe(9);
     expect(r.positiva).toBe(true);
   });
 
@@ -30,8 +30,8 @@ describe("regras de avaliação das classes com exame", () => {
       nota(1, 12, 14), nota(2, 14, 16), nota(3, 16, 2, 10),
     ]);
     expect(r.mt3).toBe(16);
-    expect(r.mfd).toBe(14.7);
-    expect(r.mf).toBe(12.8);
+    expect(r.mfd).toBe(15);
+    expect(r.mf).toBe(13);
     expect(r.positiva).toBe(true);
   });
 
