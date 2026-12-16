@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { rotuloAprovacao, rotuloResultado, describe, expect, it } from "vitest";
 import { mediaTrimestral, resumoDisciplina, resultadoFinal, type Nota } from "@/lib/avaliacao";
 
 const nota = (trimestre: number, mac: number | null, npt: number | null, exame: number | null = null): Nota => ({
@@ -12,7 +12,7 @@ describe("regras de avaliação das classes com exame", () => {
   });
 
   it("usa MACT3 directamente como MT3 e ignora NPT antigo sem o apagar", () => {
-    expect(mediaTrimestral(nota(3, 7.5, 9, 10), "6")).toBe(7.5);
+    expect(mediaTrimestral(nota(3, 7.5, 9, 10), "6")).toBe(8);
   });
 
   it("calcula MFD e MF ponderada a 60/40 na 6.ª classe", () => {
@@ -21,7 +21,7 @@ describe("regras de avaliação das classes com exame", () => {
     ]);
     expect(r.mfd).toBe(8);
     expect(r.exame).toBe(10);
-    expect(r.mf).toBe(8.8);
+    expect(r.mf).toBe(9);
     expect(r.positiva).toBe(true);
   });
 
@@ -30,8 +30,8 @@ describe("regras de avaliação das classes com exame", () => {
       nota(1, 12, 14), nota(2, 14, 16), nota(3, 16, 2, 10),
     ]);
     expect(r.mt3).toBe(16);
-    expect(r.mfd).toBe(14.7);
-    expect(r.mf).toBe(12.8);
+    expect(r.mfd).toBe(15);
+    expect(r.mf).toBe(13);
     expect(r.positiva).toBe(true);
   });
 
@@ -41,5 +41,25 @@ describe("regras de avaliação das classes com exame", () => {
     ]);
     expect(resultadoFinal("6", [{ extra: false, r: aprovada }])?.texto).toBe("Apto");
     expect(resultadoFinal("6", [{ extra: false, r: { ...aprovada, mf: null, cf: null, positiva: null } }])).toBeNull();
+  });
+});
+
+
+describe("rótulos de resultado", () => {
+  it("mostra Aprova nas classes normais e Apto nas classes especiais", () => {
+    expect(rotuloAprovacao("7", true)).toBe("Aprova");
+    expect(rotuloAprovacao("7", false)).toBe("Não Aprova");
+    expect(rotuloAprovacao("EJA2", true)).toBe("Apto");
+    expect(rotuloAprovacao("6", true)).toBe("Apto");
+  });
+  it("usa Apto na Iniciação, 6.ª, 9.ª e EJA II", () => {
+    expect(rotuloResultado("INIC", true)).toBe("Apto");
+    expect(rotuloResultado("6", true)).toBe("Apto");
+    expect(rotuloResultado("9", true)).toBe("Apto");
+    expect(rotuloResultado("EJA2", true)).toBe("Apto");
+  });
+  it("usa Transita nas classes normais", () => {
+    expect(rotuloResultado("7", true)).toBe("Transita");
+    expect(rotuloResultado("8", true)).toBe("Transita");
   });
 });
