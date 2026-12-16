@@ -37,7 +37,18 @@ function Notas() {
     queryFn: async () => (await supabase.from("teacher_assignments").select("subject_id,turmas").eq("user_id", me?.id ?? "")).data ?? [],
   });
   const qc = useQueryClient();
-  const [linhas, setLinhas] = useState<Record<number, Linha>>({});
+  // Rascunhos mantidos por contexto: pesquisar alunos não reinicializa os campos.
+  const [rascunhos, setRascunhos] = useState<Record<string, Record<number, Linha>>>({});
+  const contexto = `${classe}|${turma}|${disc}|${tri}`;
+  const linhas = rascunhos[contexto] ?? {};
+  const linhaAtual = (a: (typeof visiveis)[number]): Linha => {
+    const editada = linhas[a.id];
+    if (editada) return editada;
+    const n = notas?.find((x) => x.student_id === a.id && x.subject_id === disc && x.trimestre === Number(tri));
+    return n
+      ? { mac: n.mac?.toString() ?? "", npt: n.npt?.toString() ?? "", qualitativo: n.qualitativo ?? "", exame_escrito: n.exame_escrito?.toString() ?? "", exame_oral: n.exame_oral?.toString() ?? "", faltas: String(n.faltas ?? 0) }
+      : { ...vazia };
+  };
 
   const permitidas = useMemo(
     () => (disciplinas ?? []).filter((d) => me?.isStaff || me?.isCoordenador || atrib?.some((a) => a.subject_id === d.id)),
@@ -58,24 +69,16 @@ function Notas() {
   const podeLancarNotas = !!me && (me.isStaff || me.isProfessor);
 
   useEffect(() => { setDisc(""); }, [classe]);
-  useEffect(() => {
-    const m: Record<number, Linha> = {};
-    for (const a of visiveis) {
-      const n = notas?.find((x) => x.student_id === a.id && x.subject_id === disc && x.trimestre === Number(tri));
-      m[a.id] = n
-        ? { mac: n.mac?.toString() ?? "", npt: n.npt?.toString() ?? "", qualitativo: n.qualitativo ?? "", exame_escrito: n.exame_escrito?.toString() ?? "", exame_oral: n.exame_oral?.toString() ?? "", faltas: String(n.faltas ?? 0) }
-        : { ...vazia };
-    }
-    setLinhas(m);
-  }, [visiveis, notas, disc, tri]);
+
 
   const num = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")));
 
   async function guardar() {
     if (!disciplina) return;
+    if (!notas) return void toast.error("Aguarde o carregamento das notas antes de guardar.");
     const rows = [];
-    for (const a of alunosFiltrados) {
-      const l = linhas[a.id] ?? vazia;
+    for (const a of visiveis) {
+      const l = linhaAtual(a);
       const vals: (number | null)[] = [num(l.mac), num(l.npt), num(l.exame_escrito), num(l.exame_oral)];
       if (vals.some((v) => v != null && (isNaN(v) || v < 0 || v > max)))
         return void toast.error(`Nota inválida para ${a.nome}. Escala: 0 a ${max}.`);
@@ -95,14 +98,17 @@ function Notas() {
     qc.invalidateQueries({ queryKey: ["notas", classe] });
   }
 
-  const upd = (id: number, k: keyof Linha, v: string) => setLinhas({ ...linhas, [id]: { ...(linhas[id] ?? vazia), [k]: v } });
+  const upd = (id: number, k: keyof Linha, v: string) => setRascunhos((prev) => ({
+    ...prev,
+    [contexto]: { ...(prev[contexto] ?? {}), [id]: { ...linhaAtual({ id } as (typeof visiveis)[number]), [k]: v } },
+  }));
 
   if (me?.isEncarregado) return <p>Sem permissão.</p>;
 
   return (
     <div>
       <PageTitle title="Lançamento de Notas">
-        <ClasseSelect value={classe} onChange={v => {setClasse(v);setTurma("todas");}} /><TurmaSelect alunos={visiveis.length ? visiveis : alunos ?? []} value={turma} onChange={setTurma} />
+        <ClasseSelect value={classe} onChange={v => {setRascunhos({});setClasse(v);setTurma("todas");}} /><TurmaSelect alunos={visiveis.length ? visiveis : alunos ?? []} value={turma} onChange={v => {setRascunhos({});setTurma(v);}} />
         <Select value={disc} onValueChange={setDisc}>
           <SelectTrigger className="w-56"><SelectValue placeholder="Disciplina" /></SelectTrigger>
           <SelectContent>{permitidas.map((d) => <SelectItem key={d.id} value={d.id}>{d.nome}{d.extra ? " (extra)" : ""}</SelectItem>)}</SelectContent>
@@ -140,7 +146,7 @@ function Notas() {
               </thead>
               <tbody>
                 {alunosFiltrados.map((a, i) => {
-                  const l = linhas[a.id] ?? vazia;
+                  const l = linhaAtual(a);
                   const mt = mediaTrimestral({ mac: num(l.mac), npt: num(l.npt), trimestre: Number(tri) }, classe);
                   return (
                     <tr key={a.id} className="border-t">
