@@ -125,9 +125,34 @@ export function useNotasClasse(classe: string) {
       if (alunosError) throw alunosError;
       const ids = (alunos ?? []).map((a) => a.id);
       if (ids.length === 0) return [] as NotaRow[];
-      const { data, error } = await supabase.from("grades").select("*").in("student_id", ids);
-      if (error) throw error;
-      return (data ?? []) as NotaRow[];
+      // Carregar todas as notas por páginas para não perder registos quando
+      // a turma ultrapassa o limite máximo de linhas devolvidas numa única consulta.
+      // A ordenação pelo UUID único permite avançar sem repetir nem saltar linhas.
+      const todasNotas: NotaRow[] = [];
+      const tamanhoPagina = 500;
+      let ultimoId: string | null = null;
+
+      while (true) {
+        let consulta = supabase
+          .from("grades")
+          .select("*")
+          .in("student_id", ids)
+          .order("id", { ascending: true })
+          .limit(tamanhoPagina);
+
+        if (ultimoId) consulta = consulta.gt("id", ultimoId);
+
+        const { data: pagina, error } = await consulta;
+        if (error) throw error;
+
+        const notasPagina = (pagina ?? []) as NotaRow[];
+        todasNotas.push(...notasPagina);
+
+        if (notasPagina.length < tamanhoPagina) break;
+        ultimoId = notasPagina[notasPagina.length - 1].id;
+      }
+
+      return todasNotas;
     },
   });
 }
