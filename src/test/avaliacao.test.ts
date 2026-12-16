@@ -8,7 +8,8 @@ const nota = (trimestre: number, mac: number | null, npt: number | null, exame: 
 describe("regras de avaliação das classes com exame", () => {
   it("calcula MT1 e MT2 pela média de MAC e NPT", () => {
     expect(mediaTrimestral(nota(1, 6, 8), "6")).toBe(7);
-    expect(mediaTrimestral(nota(2, 8, 10), "9")).toBe(9);\n    expect(mediaTrimestral(nota(1, 6, 7), "7")).toBe(7);
+    expect(mediaTrimestral(nota(2, 8, 10), "9")).toBe(9);
+    expect(mediaTrimestral(nota(1, 6, 7), "7")).toBe(7);
   });
 
   it("usa MACT3 directamente como MT3 e ignora NPT antigo sem o apagar", () => {
@@ -45,4 +46,15 @@ describe("regras de avaliação das classes com exame", () => {
 });
 
 
-describe("rótulos de resultado", () => {\n  it("usa Apto na Iniciação, 6.ª, 9.ª e EJA II", () => {\n    expect(rotuloResultado("INIC", true)).toBe("Apto");\n    expect(rotuloResultado("6", true)).toBe("Apto");\n    expect(rotuloResultado("9", true)).toBe("Apto");\n    expect(rotuloResultado("EJA2", true)).toBe("Apto");\n  });\n  it("usa Transita nas classes normais", () => {\n    expect(rotuloResultado("7", true)).toBe("Transita");\n    expect(rotuloResultado("8", true)).toBe("Transita");\n  });\n});\n
+describe("rótulos de resultado", () => {
+  it("usa Apto na Iniciação, 6.ª, 9.ª e EJA II", () => {
+    expect(rotuloResultado("INIC", true)).toBe("Apto");
+    expect(rotuloResultado("6", true)).toBe("Apto");
+    expect(rotuloResultado("9", true)).toBe("Apto");
+    expect(rotuloResultado("EJA2", true)).toBe("Apto");
+  });
+  it("usa Transita nas classes normais", () => {
+    expect(rotuloResultado("7", true)).toBe("Transita");
+    expect(rotuloResultado("8", true)).toBe("Transita");
+  });
+});
