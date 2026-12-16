@@ -22,6 +22,9 @@ export const notaMinima = (c: string) => escalaMax(c) / 2;
 export const isClasseExame = (c: string) => c === "6" || c === "9";
 export const temExameOral = (disciplina: string) => /portugu|ingl/i.test(disciplina);
 
+export const rotuloAprovacao = (c: string, ok: boolean) =>
+  isClasseExame(c) || c === "INIC" || c === "EJA2" ? (ok ? "Apto" : "Não Apto") : ok ? "Aprova" : "Não Aprova";
+
 export const rotuloResultado = (c: string, ok: boolean) =>
   isClasseExame(c) || c === "INIC" || c === "EJA2" ? (ok ? "Apto" : "Não Apto") : ok ? "Transita" : "Não Transita";
 
