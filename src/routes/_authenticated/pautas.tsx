@@ -5,7 +5,7 @@ import { Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAlunos, useDisciplinas, useInstituicao, useMe, useNotasClasse } from "@/lib/dados";
 import {
-  fmt, mediaGeral, isClasseExame, isQualitativa, mediaTrimestral, nomeClasse, notaMinima, resultadoFinal, resultadoTrimestreDetalhado, resumoDisciplina, temExameOral,
+  fmt, mediaGeral, isClasseExame, isQualitativa, mediaTrimestral, nomeClasse, notaMinima, rotuloAprovacao, resultadoFinal, resultadoTrimestreDetalhado, resumoDisciplina, temExameOral,
 } from "@/lib/avaliacao";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -143,7 +143,7 @@ function Pautas() {
                           {!qual && exame && <td className={cls(r.exame)}>{fmt(r.exame)}</td>}
                           {!qual && <td className={cls(r.mfd)}><b>{fmt(r.mfd)}</b></td>}
                           {!qual && exame && <td className={cls(r.mf)}><b>{fmt(r.mf)}</b></td>}
-                          <td>{exame ? (r.positiva == null ? "" : r.positiva ? "Apto" : "Não Apto") : (r.positiva == null ? "" : r.positiva ? "Positiva" : "Negativa")}</td>
+                          <td>{r.positiva == null ? "" : rotuloAprovacao(classe, r.positiva)}</td>
                         </tr>
                       );
                     })}
