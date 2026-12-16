@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mediaTrimestral, resumoDisciplina, resultadoFinal, type Nota } from "@/lib/avaliacao";
+import { rotuloResultado, mediaTrimestral, resumoDisciplina, resultadoFinal, type Nota } from "@/lib/avaliacao";
 
 const nota = (trimestre: number, mac: number | null, npt: number | null, exame: number | null = null): Nota => ({
   trimestre, mac, npt, qualitativo: null, exame_escrito: exame, exame_oral: null, faltas: 0,
@@ -43,3 +43,6 @@ describe("regras de avaliação das classes com exame", () => {
     expect(resultadoFinal("6", [{ extra: false, r: { ...aprovada, mf: null, cf: null, positiva: null } }])).toBeNull();
   });
 });
+
+
+describe("rótulos de resultado", () => {\n  it("usa Apto na Iniciação, 6.ª, 9.ª e EJA II", () => {\n    expect(rotuloResultado("INIC", true)).toBe("Apto");\n    expect(rotuloResultado("6", true)).toBe("Apto");\n    expect(rotuloResultado("9", true)).toBe("Apto");\n    expect(rotuloResultado("EJA2", true)).toBe("Apto");\n  });\n  it("usa Transita nas classes normais", () => {\n    expect(rotuloResultado("7", true)).toBe("Transita");\n    expect(rotuloResultado("8", true)).toBe("Transita");\n  });\n});\n
