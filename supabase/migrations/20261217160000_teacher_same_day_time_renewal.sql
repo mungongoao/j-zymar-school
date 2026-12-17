@@ -54,59 +54,52 @@ END $;
 
 CREATE OR REPLACE FUNCTION public.teacher_usage_start()
 RETURNS TABLE(enabled boolean,allowed_weekdays smallint[],used_seconds integer,limit_seconds integer,remaining_seconds integer,session_active boolean,usage_date date)
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $
 DECLARE s record; u uuid:=auth.uid(); d date:=(now() AT TIME ZONE 'Africa/Luanda')::date;
 BEGIN
  SELECT * INTO s FROM public.teacher_usage_status();
  IF NOT s.enabled THEN RAISE EXCEPTION 'Acesso não autorizado para hoje. Contacte o ADM.'; END IF;
  IF s.remaining_seconds<=0 THEN RAISE EXCEPTION 'Tempo diário terminado. Poderá voltar amanhã.'; END IF;
- INSERT INTO public.teacher_daily_usage(user_id,usage_date,session_active,last_heartbeat_at) VALUES(u,d,true,now())
- ON CONFLICT(user_id,usage_date) DO UPDATE SET session_active=true,last_heartbeat_at=now(),updated_at=now();
+ INSERT INTO public.teacher_daily_usage AS usage_row(user_id,usage_date,session_active,last_heartbeat_at)
+ VALUES(u,d,true,now())
+ ON CONFLICT ON CONSTRAINT teacher_daily_usage_pkey
+ DO UPDATE SET session_active=true,last_heartbeat_at=now(),updated_at=now();
  RETURN QUERY SELECT * FROM public.teacher_usage_status();
-END $$;
+END $;
 
 CREATE OR REPLACE FUNCTION public.teacher_usage_heartbeat()
 RETURNS TABLE(enabled boolean,allowed_weekdays smallint[],used_seconds integer,limit_seconds integer,remaining_seconds integer,session_active boolean,usage_date date)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $
-DECLARE u uuid:=auth.uid(); d date:=(now() AT TIME ZONE 'Africa/Luanda')::date; x public.teacher_daily_usage%ROWTYPE; a public.teacher_access_control%ROWTYPE; elapsed integer:=0; lim integer;
+DECLARE
+ v_user_id uuid:=auth.uid();
+ v_today date:=(now() AT TIME ZONE 'Africa/Luanda')::date;
+ v_usage public.teacher_daily_usage%ROWTYPE;
+ v_access public.teacher_access_control%ROWTYPE;
+ v_elapsed integer:=0;
+ v_limit integer;
 BEGIN
- IF u IS NULL OR NOT public.has_role(u,'professor') THEN RAISE EXCEPTION 'Sem permissão.'; END IF;
- SELECT * INTO a FROM public.teacher_access_control WHERE user_id=u;
- IF NOT FOUND OR NOT a.enabled OR NOT (extract(isodow FROM now() AT TIME ZONE 'Africa/Luanda')::smallint=ANY(a.allowed_weekdays)) THEN RAISE EXCEPTION 'Acesso não autorizado hoje.'; END IF;
- SELECT * INTO x FROM public.teacher_daily_usage WHERE user_id=u AND usage_date=d FOR UPDATE;
- IF NOT FOUND OR NOT x.session_active THEN RAISE EXCEPTION 'Sessão não activa.'; END IF;
- lim:=public.teacher_daily_limit_seconds(now()) + coalesce(x.extra_seconds,0);
- IF x.last_heartbeat_at IS NOT NULL AND now()-x.last_heartbeat_at<=interval '45 seconds' THEN elapsed:=greatest(0,floor(extract(epoch FROM now()-x.last_heartbeat_at))::integer); END IF;
- UPDATE public.teacher_daily_usage SET used_seconds=least(lim,used_seconds+elapsed),session_active=(used_seconds+elapsed<lim),last_heartbeat_at=now(),updated_at=now() WHERE user_id=u AND usage_date=d;
- RETURN QUERY SELECT * FROM public.teacher_usage_status();
+ IF v_user_id IS NULL OR NOT public.has_role(v_user_id,'professor') THEN RAISE EXCEPTION 'Sem permissão.'; END IF;
+ SELECT * INTO v_access FROM public.teacher_access_control AS access_row WHERE access_row.user_id=v_user_id;
+ IF NOT FOUND OR NOT v_access.enabled OR NOT (
+   extract(isodow FROM now() AT TIME ZONE 'Africa/Luanda')::smallint=ANY(v_access.allowed_weekdays)
+ ) THEN RAISE EXCEPTION 'Acesso não autorizado hoje.'; END IF;
+ SELECT * INTO v_usage FROM public.teacher_daily_usage AS usage_row
+ WHERE usage_row.user_id=v_user_id AND usage_row.usage_date=v_today FOR UPDATE;
+ IF NOT FOUND OR NOT v_usage.session_active THEN RAISE EXCEPTION 'Sessão não activa.'; END IF;
+ v_limit:=public.teacher_daily_limit_seconds(now())+coalesce(v_usage.extra_seconds,0);
+ IF v_usage.last_heartbeat_at IS NOT NULL AND now()-v_usage.last_heartbeat_at<=interval '45 seconds' THEN
+  v_elapsed:=greatest(0,floor(extract(epoch FROM now()-v_usage.last_heartbeat_at))::integer);
+ END IF;
+ UPDATE public.teacher_daily_usage AS usage_row
+ SET used_seconds=least(v_limit,usage_row.used_seconds+v_elapsed),
+     session_active=(usage_row.used_seconds+v_elapsed<v_limit),
+     last_heartbeat_at=now(),updated_at=now()
+ WHERE usage_row.user_id=v_user_id AND usage_row.usage_date=v_today;
+ RETURN QUERY
+ SELECT status_row.enabled,status_row.allowed_weekdays,status_row.used_seconds,status_row.limit_seconds,
+        status_row.remaining_seconds,status_row.session_active,status_row.usage_date
+ FROM public.teacher_usage_status() AS status_row;
 END $;
-
-CREATE OR REPLACE FUNCTION public.teacher_usage_pause()
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $
-DECLARE u uuid:=auth.uid(); d date:=(now() AT TIME ZONE 'Africa/Luanda')::date; x public.teacher_daily_usage%ROWTYPE; elapsed integer:=0; lim integer;
-BEGIN
- IF u IS NULL THEN RETURN; END IF;
- SELECT * INTO x FROM public.teacher_daily_usage WHERE user_id=u AND usage_date=d FOR UPDATE;
- IF NOT FOUND OR NOT x.session_active THEN RETURN; END IF;
- lim:=public.teacher_daily_limit_seconds(now()) + coalesce(x.extra_seconds,0);
- IF x.last_heartbeat_at IS NOT NULL AND now()-x.last_heartbeat_at<=interval '45 seconds' THEN elapsed:=greatest(0,floor(extract(epoch FROM now()-x.last_heartbeat_at))::integer); END IF;
- UPDATE public.teacher_daily_usage SET used_seconds=least(lim,used_seconds+elapsed),session_active=false,last_heartbeat_at=NULL,updated_at=now() WHERE user_id=u AND usage_date=d;
-END $;
-
-CREATE OR REPLACE FUNCTION public.set_teacher_access(_uid uuid,_enabled boolean,_allowed_weekdays smallint[] DEFAULT NULL)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
-BEGIN
- IF NOT public.has_role(auth.uid(),'admin') THEN RAISE EXCEPTION 'Só o ADM pode gerir a autorização dos Professores.'; END IF;
- IF NOT public.has_role(_uid,'professor') THEN RAISE EXCEPTION 'Utilizador não é Professor.'; END IF;
- IF public.has_role(_uid,'coordenador') THEN RAISE EXCEPTION 'O Coordenador está protegido.'; END IF;
- IF _allowed_weekdays IS NOT NULL AND (cardinality(_allowed_weekdays)>7 OR EXISTS(SELECT 1 FROM unnest(_allowed_weekdays) n WHERE n<1 OR n>7)) THEN RAISE EXCEPTION 'Dias inválidos.'; END IF;
- INSERT INTO public.teacher_access_control(user_id,enabled,allowed_weekdays,updated_at,updated_by)
- VALUES(_uid,_enabled,coalesce(_allowed_weekdays,ARRAY[1,2,3,4,5,6,7]::smallint[]),now(),auth.uid())
- ON CONFLICT(user_id) DO UPDATE SET enabled=EXCLUDED.enabled,
- allowed_weekdays=CASE WHEN _allowed_weekdays IS NULL THEN public.teacher_access_control.allowed_weekdays ELSE EXCLUDED.allowed_weekdays END,
- updated_at=now(),updated_by=auth.uid();
- IF NOT _enabled THEN UPDATE public.teacher_daily_usage SET session_active=false,last_heartbeat_at=NULL,updated_at=now() WHERE user_id=_uid AND usage_date=(now() AT TIME ZONE 'Africa/Luanda')::date; END IF;
-END $$;
 
 CREATE OR REPLACE FUNCTION public.set_all_teachers_access(_enabled boolean)
 RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
