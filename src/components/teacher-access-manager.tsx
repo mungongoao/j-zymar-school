@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { CalendarDays, Clock, ShieldCheck, ShieldOff } from "lucide-react";
+import { CalendarDays, Clock, ShieldCheck, ShieldOff, Timer } from "lucide-react";
 
 const week = [{n:1,t:"Seg"},{n:2,t:"Ter"},{n:3,t:"Qua"},{n:4,t:"Qui"},{n:5,t:"Sex"},{n:6,t:"Sáb"},{n:7,t:"Dom"}];
 const fmt = (n:number) => `${Math.floor(n/60)}m ${n%60}s`;
@@ -16,6 +16,9 @@ export function TeacherAccessManager() {
   const qc = useQueryClient();
   const [selected, setSelected] = useState<any>(null);
   const [days, setDays] = useState<number[]>([1,2,3,4,5,6,7]);
+  const [renewTarget, setRenewTarget] = useState<any>(null);
+  const [renewHours, setRenewHours] = useState<number>(1);
+  const [renewing, setRenewing] = useState(false);
   const { data: teachers = [], isLoading } = useQuery({
     queryKey:["teacher-access-manager"],
     queryFn:async()=>{
@@ -47,6 +50,16 @@ export function TeacherAccessManager() {
     refresh();
   }
   function openDays(t:any) { setDays(t.access?.allowed_weekdays??[1,2,3,4,5,6,7]); setSelected(t); }
+  async function renewTime() {
+    if (!renewTarget || renewing) return;
+    setRenewing(true);
+    const { error } = await (supabase as any).rpc("renew_teacher_daily_time", { _uid: renewTarget.id, _seconds: renewHours * 3600 });
+    setRenewing(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success(`Foram acrescentadas ${renewHours} hora(s) ao tempo de hoje de ${renewTarget.nome}.`);
+    setRenewTarget(null);
+    refresh();
+  }
   async function saveDays() { if(!selected)return; await setOne(selected.id,selected.access?.enabled??true,days); setSelected(null); }
   const weekday = new Intl.DateTimeFormat("en-US",{timeZone:"Africa/Luanda",weekday:"short"}).format(new Date());
   const limit = weekday === "Sat" || weekday === "Sun" ? 14400 : 7200;
@@ -63,9 +76,9 @@ export function TeacherAccessManager() {
       <TableBody>{teachers.map((t:any)=> <TableRow key={t.id}>
         <TableCell><div className="font-medium">{t.nome}</div><div className="text-xs text-muted-foreground">{t.email}</div></TableCell>
         <TableCell><Badge variant={t.access?.enabled===false?"destructive":"default"}>{t.access?.enabled===false?"Revogado":"Credenciado"}</Badge></TableCell>
-        <TableCell><span className="inline-flex items-center gap-1 text-sm"><Clock className="h-3 w-3"/>{fmt(t.usage?.used_seconds??0)} / {fmt(limit)}</span></TableCell>
+        <TableCell><span className="inline-flex items-center gap-1 text-sm"><Clock className="h-3 w-3"/>{fmt(t.usage?.used_seconds??0)} / {fmt(limit + (t.usage?.extra_seconds??0))}</span></TableCell>
         <TableCell><Button size="sm" variant="outline" onClick={()=>openDays(t)}><CalendarDays className="mr-1 h-3 w-3"/>Configurar</Button></TableCell>
-        <TableCell className="text-right"><Button size="sm" variant={t.access?.enabled===false?"default":"outline"} onClick={()=>setOne(t.id,t.access?.enabled===false)}>{t.access?.enabled===false?"Credenciar":"Revogar"}</Button></TableCell>
+        <TableCell className="text-right"><div className="flex flex-wrap justify-end gap-1"><Button size="sm" variant="outline" disabled={t.access?.enabled===false} onClick={()=>{setRenewTarget(t);setRenewHours(1);}}><Timer className="mr-1 h-3 w-3"/>Renovar tempo</Button><Button size="sm" variant={t.access?.enabled===false?"default":"outline"} onClick={()=>setOne(t.id,t.access?.enabled===false)}>{t.access?.enabled===false?"Credenciar":"Revogar"}</Button></div></TableCell>
       </TableRow>)}</TableBody></Table>
       {teachers.length===0&&<p className="p-3 text-sm text-muted-foreground">Não existem Professores credenciados.</p>}
     </div>}
@@ -74,6 +87,12 @@ export function TeacherAccessManager() {
       <p className="text-sm text-muted-foreground">Seleccione os dias em que este Professor poderá entrar no sistema.</p>
       <div className="grid grid-cols-4 gap-3">{week.map(d=><label key={d.n} className="flex items-center gap-2 text-sm"><Checkbox checked={days.includes(d.n)} onCheckedChange={v=>setDays(old=>v?[...old,d.n].sort() : old.filter(x=>x!==d.n))}/>{d.t}</label>)}</div>
       <div className="flex justify-end gap-2"><Button variant="outline" onClick={()=>setSelected(null)}>Cancelar</Button><Button onClick={saveDays}>Guardar dias</Button></div>
+    </DialogContent></Dialog>
+    <Dialog open={!!renewTarget} onOpenChange={o=>!o&&setRenewTarget(null)}><DialogContent>
+      <DialogHeader><DialogTitle>Renovar tempo — {renewTarget?.nome}</DialogTitle></DialogHeader>
+      <p className="text-sm text-muted-foreground">O tempo será acrescentado ao saldo de hoje, sem apagar o tempo que ainda resta nem o histórico já utilizado.</p>
+      <div className="grid grid-cols-4 gap-2">{[1,2,3,4].map(h=><Button key={h} type="button" size="sm" variant={renewHours===h?"default":"outline"} onClick={()=>setRenewHours(h)}>{h}h</Button>)}</div>
+      <div className="flex justify-end gap-2"><Button variant="outline" onClick={()=>setRenewTarget(null)}>Cancelar</Button><Button onClick={renewTime} disabled={renewing}>{renewing?"A renovar…":"Confirmar renovação"}</Button></div>
     </DialogContent></Dialog>
   </section>;
 }
