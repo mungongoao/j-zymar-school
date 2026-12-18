@@ -30,7 +30,7 @@ function Notas() {
   const [pesquisa, setPesquisa] = useState("");
   const { data: disciplinas } = useDisciplinas(classe);
   const { data: alunos } = useAlunos(classe);
-  const { data: notas } = useNotasClasse(classe);
+  const { data: notas, isLoading: notasLoading, isError: notasError, error: erroNotas } = useNotasClasse(classe);
   const { data: atrib } = useQuery({
     queryKey: ["atribuicoes", me?.id],
     enabled: !!me && !me.isStaff && !me.isCoordenador,
@@ -113,6 +113,8 @@ function Notas() {
         </Select>
         <Button onClick={guardar} disabled={!disciplina}>Salvar notas na pauta trimestral</Button>
       </PageTitle>
+      {notasLoading && <p className="mb-3 text-sm text-muted-foreground">A carregar todas as notas da classe…</p>}
+      {notasError && <p role="alert" className="mb-3 rounded-md border border-destructive p-3 text-sm text-destructive">Não foi possível carregar todas as notas: {erroNotas instanceof Error ? erroNotas.message : "erro desconhecido"}. Actualize a página ou contacte o ADM.</p>}
       {!disciplina ? (
         <p className="text-muted-foreground">
           {permitidas.length === 0 ? "Não há disciplinas disponíveis para si nesta classe." : "Escolha a disciplina."}
