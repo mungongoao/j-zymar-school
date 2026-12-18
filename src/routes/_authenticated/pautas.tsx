@@ -39,7 +39,7 @@ function Pautas() {
   const { data: inst } = useInstituicao();
   const { data: disciplinas = [] } = useDisciplinas(classe);
   const { data: alunos = [] } = useAlunos(classe);
-  const { data: notas = [] } = useNotasClasse(classe);
+  const { data: notas = [], isLoading: notasLoading, isError: notasError, error: erroNotas } = useNotasClasse(classe);
   const { data: atribuicoes = [] } = useQuery({
     queryKey: ["atribuicoes-pautas", me?.id],
     enabled: !!me?.id,
@@ -106,6 +106,8 @@ function Pautas() {
         {me?.isStaff && <GuardarDocumento nome={nomeImpressao} disabled={tipo === "mini" && !disciplina} />}
       </PageTitle>
 
+      {notasLoading && <p className="mb-3 text-sm text-muted-foreground">A carregar todas as notas da classe…</p>}
+      {notasError && <p role="alert" className="mb-3 rounded-md border border-destructive p-3 text-sm text-destructive">Não foi possível carregar todas as notas: {erroNotas instanceof Error ? erroNotas.message : "erro desconhecido"}. A pauta pode estar incompleta.</p>}
       {!podeVerClasse ? <p className="text-muted-foreground">Esta classe não pertence ao ciclo das suas disciplinas.</p> : tipo === "mini" && !disciplina ? <p className="text-muted-foreground">Escolha a disciplina.</p> : tipo === "mini" && (!turma || turma === "todas") ? <p className="text-muted-foreground">Escolha a turma específica para gerar a Mini-Pauta.</p> : !turma ? <p className="text-muted-foreground">Escolha a turma para visualizar a pauta.</p> : (
         <div className="print-area overflow-auto">
           <div className={`doc mx-auto shadow ${tipo === "mini" ? "doc-a4 mini-pauta" : "doc-a3"}`}>
