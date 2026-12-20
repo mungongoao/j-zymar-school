@@ -20,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/perfil")({
 function Perfil() {
   const { data: me, isLoading } = useMe();
   const qc = useQueryClient();
-  const profile = me?.profile as (Record<string, unknown> & { nome?: string; email?: string | null; telefone?: string | null; telefone_status?: string | null; account_code?: string }) | undefined;
+  const profile = me?.profile as (Record<string, unknown> & { nome?: string; email?: string | null; telefone?: string | null; telefone_status?: string | null; account_code?: string; must_change_password?: boolean }) | undefined;
   const [nome, setNome] = useState("");
   const [telefone, setTelefone] = useState("");
   const [email, setEmail] = useState("");
@@ -39,7 +39,7 @@ function Perfil() {
 
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
-    if (novaPalavraPasse && novaPalavraPasse !== confirmarPasse) {
+    if (profile?.must_change_password && !novaPalavraPasse) { toast.error("Defina uma nova palavra-passe para concluir a recuperação."); return; }\n    if (novaPalavraPasse && novaPalavraPasse !== confirmarPasse) {
       toast.error("As palavras-passe não coincidem.");
       return;
     }
@@ -79,7 +79,7 @@ function Perfil() {
               <p className="mt-1 text-xs text-muted-foreground">Guarde este código. Pode utilizá-lo para iniciar sessão juntamente com a sua palavra-passe.</p>
             </div>
             <div className="border-t pt-4">
-              <h3 className="mb-3 text-sm font-semibold">Alterar palavra-passe (opcional)</h3>
+              <h3 className="mb-3 text-sm font-semibold">{profile.must_change_password ? "Definir nova palavra-passe (obrigatório)" : "Alterar palavra-passe (opcional)"}</h3>
               <div className="space-y-3">
                 <div><Label>Nova palavra-passe</Label><div className="relative"><Input type={mostrarNovaPasse ? "text" : "password"} minLength={8} autoComplete="new-password" value={novaPalavraPasse} onChange={(e) => setNovaPalavraPasse(e.target.value)} className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrarNovaPasse ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} onClick={() => setMostrarNovaPasse(!mostrarNovaPasse)}>{mostrarNovaPasse ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div></div>
                 <div><Label>Confirmar nova palavra-passe</Label><div className="relative"><Input type={mostrarConfirmacao ? "text" : "password"} minLength={8} autoComplete="new-password" value={confirmarPasse} onChange={(e) => setConfirmarPasse(e.target.value)} className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrarConfirmacao ? "Ocultar confirmação" : "Mostrar confirmação"} onClick={() => setMostrarConfirmacao(!mostrarConfirmacao)}>{mostrarConfirmacao ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div></div>
