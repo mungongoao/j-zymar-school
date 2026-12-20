@@ -54,6 +54,7 @@ function AuthPage() {
   const [mostrar, setMostrar] = useState(false);
   const [recuperar, setRecuperar] = useState(false);
   const [enviado, setEnviado] = useState(false);
+  const [codigoRecuperacao, setCodigoRecuperacao] = useState("");
   const { data: inst } = useInstituicao();
 
   async function recuperarConta(e: React.FormEvent) {
@@ -61,14 +62,12 @@ function AuthPage() {
     if (loading) return;
     setLoading(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: `${window.location.origin}/reset-password`,
-      });
-      if (error) throw error;
+      const { solicitarRecuperacaoPalavraPasse } = await import("@/lib/auth.functions");
+      await solicitarRecuperacaoPalavraPasse({ data: { accountCode: codigoRecuperacao } });
       setEnviado(true);
-      toast.success("Se existir uma conta associada, receberá um link de recuperação no email.");
+      toast.success("Se o ID corresponder a uma conta, o pedido foi enviado para comprovação do ADM.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível enviar o email de recuperação.");
+      toast.error(error instanceof Error ? error.message : "Não foi possível registar o pedido.");
     } finally {
       setLoading(false);
     }
@@ -95,7 +94,8 @@ function AuthPage() {
       });
       const { error } = await supabase.auth.setSession(tokens);
       if (error) throw error;
-      navigate({ to: "/painel", replace: true });
+      const { data: profile } = await supabase.from("profiles").select("must_change_password").eq("id", (await supabase.auth.getUser()).data.user?.id ?? "").maybeSingle();
+      navigate({ to: profile?.must_change_password ? "/perfil" : "/painel", replace: true });
     } catch (error) {
       toast.error(error instanceof Error && error.message === "Preencha o identificador e a palavra-passe."
         ? error.message
@@ -152,9 +152,9 @@ function AuthPage() {
               <Label htmlFor="recovery-email">Email</Label>
               <Input id="recovery-email" name="recovery-email" type="email" required disabled={enviado} value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
-            {enviado && <p className="text-sm text-muted-foreground">Verifique a sua caixa de entrada e a pasta de spam. Abra o link recebido para definir uma nova palavra-passe. Se não receber, confirme o endereço e tente novamente mais tarde.</p>}
-            {!enviado && <Button className="w-full" disabled={loading}>Enviar link de recuperação</Button>}
-            {enviado && <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={() => { setEnviado(false); }}>Enviar novamente</Button>}
+            {enviado && <p className="text-sm text-muted-foreground">O pedido foi registado, caso o ID corresponda a uma conta. Aguarde a comprovação e aprovação do ADM. Depois receberá uma palavra-passe temporária.</p>}
+            {!enviado && <Button className="w-full" disabled={loading}>Solicitar recuperação</Button>}
+            {enviado && <Button type="button" variant="outline" className="w-full" disabled={loading} onClick={() => { setEnviado(false); setCodigoRecuperacao(""); }}>Voltar a solicitar</Button>}
             <Button type="button" variant="ghost" className="w-full" onClick={() => { setRecuperar(false); setEnviado(false); }}>Voltar</Button>
           </form> : <Tabs value={aba} onValueChange={setAba}>
             <TabsList className="grid w-full grid-cols-2">
