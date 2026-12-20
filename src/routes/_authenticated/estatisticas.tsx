@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Fragment, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAlunos, useDisciplinas, useInstituicao, useMe, type Aluno, type NotaRow } from "@/lib/dados";
@@ -23,10 +23,25 @@ export const Route = createFileRoute("/_authenticated/estatisticas")({
 function useTodasNotas() {
   return useQuery({
     queryKey: ["notas-todas"],
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
     queryFn: async () => {
-      const { data, error } = await supabase.from("grades").select("*");
-      if (error) throw error;
-      return (data ?? []) as NotaRow[];
+      const todas: NotaRow[] = [];
+      const tamanhoPagina = 1000;
+      for (let inicio = 0; ; inicio += tamanhoPagina) {
+        const { data, error } = await supabase
+          .from("grades")
+          .select("*")
+          .order("id", { ascending: true })
+          .range(inicio, inicio + tamanhoPagina - 1);
+        if (error) throw error;
+        const pagina = (data ?? []) as NotaRow[];
+        todas.push(...pagina);
+        if (pagina.length < tamanhoPagina) break;
+      }
+      return todas;
     },
   });
 }
@@ -36,6 +51,28 @@ const contar = (lista: Aluno[]): Contagem => ({ mf: lista.length, f: lista.filte
 
 function Estatisticas() {
   const { data: me } = useMe();
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const refreshStats = () => {
+      void queryClient.invalidateQueries({ queryKey: ["alunos"] });
+      void queryClient.invalidateQueries({ queryKey: ["disciplinas"] });
+      void queryClient.invalidateQueries({ queryKey: ["notas-todas"] });
+      void queryClient.invalidateQueries({ queryKey: ["stats-professores"] });
+      void queryClient.invalidateQueries({ queryKey: ["atribuicoes-stats"] });
+    };
+    const channel = supabase
+      .channel("estatisticas-atualizacao-automatica")
+      .on("postgres_changes", { event: "*", schema: "public", table: "grades" }, refreshStats)
+      .on("postgres_changes", { event: "*", schema: "public", table: "students" }, refreshStats)
+      .on("postgres_changes", { event: "*", schema: "public", table: "subjects" }, refreshStats)
+      .on("postgres_changes", { event: "*", schema: "public", table: "teacher_assignments" }, refreshStats)
+      .subscribe();
+    const fallback = window.setInterval(refreshStats, 30_000);
+    return () => {
+      window.clearInterval(fallback);
+      void supabase.removeChannel(channel);
+    };
+  }, [queryClient]);
   const [vista, setVista] = useState("classe");
   const [tri, setTri] = useState("final");
   const { data: inst } = useInstituicao();
@@ -72,7 +109,9 @@ function Estatisticas() {
     const daClasse = alunos.filter((a) => a.classe === c);
     const activos = daClasse.filter((a) => a.estado === "Activo");
     const desistentes = daClasse.filter((a) => a.estado === "Desistente");
-    const avaliados = activos.filter((a) => notas.some((n) => n.student_id === a.id && (t == null || n.trimestre === t)));
+    // Só conta como avaliado quando o resultado do período pode ser calculado
+    // com todos os elementos curriculares exigidos; notas parciais não contam.
+    const avaliados = activos.filter((a) => resultadoAluno(a) !== null);
     const comApr = avaliados.filter((a) => { const r = resultadoAluno(a); return r === "Transita" || r === "Apto"; });
     const semApr = avaliados.filter((a) => { const r = resultadoAluno(a); return r === "Não Transita" || r === "Não Apto"; });
     const profsClasse = new Set(profs.filter((p) => disciplinas.some((d) => d.id === p.subject_id && d.classe === c)).map((p) => p.user_id));
