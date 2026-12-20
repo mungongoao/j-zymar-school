@@ -15,7 +15,7 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
   }).parse(input))
   .handler(async ({ data }) => {
     const identifier = data.identifier.trim();
-    const isCode = /^ID-[A-F0-9]{12,16}$/i.test(identifier);
+    const isCode = /^ID-/i.test(identifier);
     const isEmail = identifier.includes("@");
     const isPhone = !isCode && !isEmail;
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
