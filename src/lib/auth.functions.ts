@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 function normalizarTelefone(valor: string) {
   const digits = valor.trim().replace(/\D/g, "");
@@ -215,4 +216,71 @@ export const registarContaComTelefone = createServerFn({ method: "POST" })
     }
 
     return { accountCode: profile.account_code as string };
+  });
+
+
+// Recuperação de palavra-passe: pedido público identificado pelo código único.
+export const solicitarRecuperacaoPalavraPasse = createServerFn({ method: "POST" })
+  .validator((input) => z.object({ accountCode: z.string().trim().min(5).max(40) }).parse(input))
+  .handler(async ({ data }) => {
+    const code = data.accountCode.trim().toUpperCase();
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: profile } = await supabaseAdmin.from("profiles")
+      .select("id,account_code").eq("account_code", code).is("deleted_at", null).maybeSingle();
+    // Resposta genérica para não revelar se o ID existe.
+    if (!profile) return { ok: true };
+    const { data: pending } = await supabaseAdmin.from("password_recovery_requests")
+      .select("id").eq("user_id", profile.id).eq("status", "PENDENTE").limit(1);
+    if (!pending?.length) {
+      const { error } = await supabaseAdmin.from("password_recovery_requests")
+        .insert({ user_id: profile.id });
+      if (error) throw new Error("Não foi possível registar o pedido. Tente novamente.");
+    }
+    return { ok: true };
+  });
+
+// Só o ADM autenticado pode consultar e aprovar pedidos.
+export const aprovarRecuperacaoPalavraPasse = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ requestId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", {
+      _user_id: context.userId, _role: "admin",
+    });
+    if (!isAdmin) throw new Error("Apenas o ADM pode aprovar recuperações.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: request, error: readError } = await supabaseAdmin
+      .from("password_recovery_requests").select("id,user_id,status")
+      .eq("id", data.requestId).maybeSingle();
+    if (readError || !request || request.status !== "PENDENTE")
+      throw new Error("Este pedido já foi tratado ou não existe.");
+    const temporaryPassword = "Zy!" + crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+    const { error: passwordError } = await supabaseAdmin.auth.admin.updateUserById(
+      request.user_id, { password: temporaryPassword },
+    );
+    if (passwordError) throw new Error("Não foi possível gerar a palavra-passe temporária.");
+    const { error: profileError } = await supabaseAdmin.from("profiles")
+      .update({ must_change_password: true }).eq("id", request.user_id);
+    if (profileError) throw new Error("A palavra-passe foi alterada, mas não foi possível marcar a troca obrigatória. Contacte o suporte.");
+    const { error: updateError } = await supabaseAdmin.from("password_recovery_requests")
+      .update({ status: "APROVADO", reviewed_at: new Date().toISOString(), reviewed_by: context.userId })
+      .eq("id", request.id).eq("status", "PENDENTE");
+    if (updateError) throw new Error("A palavra-passe foi gerada, mas não foi possível fechar o pedido.");
+    return { temporaryPassword };
+  });
+
+export const rejeitarRecuperacaoPalavraPasse = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ requestId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: isAdmin } = await context.supabase.rpc("has_role", {
+      _user_id: context.userId, _role: "admin",
+    });
+    if (!isAdmin) throw new Error("Apenas o ADM pode rejeitar recuperações.");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.from("password_recovery_requests")
+      .update({ status: "REJEITADO", reviewed_at: new Date().toISOString(), reviewed_by: context.userId })
+      .eq("id", data.requestId).eq("status", "PENDENTE");
+    if (error) throw new Error(error.message);
+    return { ok: true };
   });
