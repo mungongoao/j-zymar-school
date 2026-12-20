@@ -263,7 +263,7 @@ export const aprovarRecuperacaoPalavraPasse = createServerFn({ method: "POST" })
       .update({ must_change_password: true }).eq("id", request.user_id);
     if (profileError) throw new Error("A palavra-passe foi alterada, mas não foi possível marcar a troca obrigatória. Contacte o suporte.");
     const { error: updateError } = await supabaseAdmin.from("password_recovery_requests")
-      .update({ status: "APROVADO", reviewed_at: new Date().toISOString(), reviewed_by: context.userId })
+      .update({ status: "CONCLUIDO", reviewed_at: new Date().toISOString(), reviewed_by: context.userId })
       .eq("id", request.id).eq("status", "PENDENTE");
     if (updateError) throw new Error("A palavra-passe foi gerada, mas não foi possível fechar o pedido.");
     return { temporaryPassword };
