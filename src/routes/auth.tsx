@@ -149,8 +149,24 @@ function AuthPage() {
         <CardContent>
           {recuperar ? <form onSubmit={recuperarConta} className="space-y-4">
             <div>
-              <Label htmlFor="recovery-email">Email</Label>
-              <Input id="recovery-email" name="recovery-email" type="email" required disabled={enviado} value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Label htmlFor="recovery-account-code">Identificador único (ID)</Label>
+              <Input
+                id="recovery-account-code"
+                name="recovery-account-code"
+                type="text"
+                required
+                minLength={5}
+                maxLength={40}
+                autoComplete="off"
+                autoCapitalize="characters"
+                autoCorrect="off"
+                spellCheck={false}
+                disabled={enviado}
+                placeholder="Introduza o seu ID (ex.: ID-...)"
+                value={codigoRecuperacao}
+                onChange={(e) => setCodigoRecuperacao(e.target.value.toUpperCase())}
+              />
+              <p className="mt-1 text-xs text-muted-foreground">Não precisa de informar email nem telefone. Utilize o ID da sua conta.</p>
             </div>
             {enviado && <p className="text-sm text-muted-foreground">O pedido foi registado, caso o ID corresponda a uma conta. Aguarde a comprovação e aprovação do ADM. Depois receberá uma palavra-passe temporária.</p>}
             {!enviado && <Button className="w-full" disabled={loading}>Solicitar recuperação</Button>}
