@@ -97,8 +97,16 @@ function AuthPage() {
       const { data: profile } = await supabase.from("profiles").select("must_change_password").eq("id", (await supabase.auth.getUser()).data.user?.id ?? "").maybeSingle();
       navigate({ to: profile?.must_change_password ? "/perfil" : "/painel", replace: true });
     } catch (error) {
-      toast.error(error instanceof Error && error.message === "Preencha o identificador e a palavra-passe."
-        ? error.message
+      const message = error instanceof Error ? error.message : "";
+      const mensagensSeguras = new Set([
+        "Preencha o identificador e a palavra-passe.",
+        "Esta conta não tem uma credencial de autenticação compatível.",
+        "Telefone ainda não validado pelo ADM. Utilize o email ou o identificador ID-.",
+        "Configuração de autenticação indisponível.",
+        "Não foi possível validar o telefone.",
+      ]);
+      toast.error(mensagensSeguras.has(message)
+        ? message
         : "Identificador, telefone/email ou palavra-passe incorrectos.");
     } finally {
       setLoading(false);
