@@ -32,14 +32,16 @@ export const solicitarRecuperacaoAssistida = createServerFn({ method: "POST" })
     if (!conta || conta.deleted_at) return { ok: true };
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const requests = supabaseAdmin.from("password_recovery_requests" as any) as any;
-    const { data: ultimoPedido, error: lookupError } = await requests
-      .select("id,created_at,status")
+    // Só impedimos a duplicação quando já existe um pedido PENDENTE.
+    // Pedidos CONCLUIDOS ou REJEITADOS não bloqueiam uma nova recuperação.
+    const { data: pedidoPendente, error: lookupError } = await requests
+      .select("id")
       .eq("user_id", conta.id)
-      .order("created_at", { ascending: false })
+      .eq("status", "PENDENTE")
       .limit(1)
       .maybeSingle();
     if (lookupError) {
-      console.error("[password-recovery] Falha ao consultar pedidos:", {
+      console.error("[password-recovery] Falha ao consultar pedidos pendentes:", {
         code: lookupError.code,
         message: lookupError.message,
         details: lookupError.details,
@@ -47,9 +49,7 @@ export const solicitarRecuperacaoAssistida = createServerFn({ method: "POST" })
       });
       throw new Error("Não foi possível registar o pedido.");
     }
-    const dentroDoLimite = ultimoPedido
-      && Date.now() - new Date(ultimoPedido.created_at).getTime() < 15 * 60 * 1000;
-    if (!ultimoPedido || (!dentroDoLimite && ultimoPedido.status !== "PENDENTE")) {
+    if (!pedidoPendente) {
       const { error } = await requests.insert({ user_id: conta.id });
       if (error && error.code !== "23505") {
         console.error("[password-recovery] Falha ao inserir pedido:", {
