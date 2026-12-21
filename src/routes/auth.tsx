@@ -5,6 +5,7 @@ import { Eye, EyeOff, GraduationCap } from "lucide-react";
 import { useInstituicao } from "@/lib/dados";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { solicitarRecuperacaoAssistida } from "@/lib/password-recovery.functions";
 import { SiteFooter } from "@/components/site-footer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,8 +63,7 @@ function AuthPage() {
     if (loading) return;
     setLoading(true);
     try {
-      const { solicitarRecuperacaoPalavraPasse } = await import("@/lib/auth.functions");
-      await solicitarRecuperacaoPalavraPasse({ data: { accountCode: codigoRecuperacao } });
+      await solicitarRecuperacaoAssistida({ data: { identifier: codigoRecuperacao } });
       setEnviado(true);
       toast.success("Se o ID corresponder a uma conta, o pedido foi enviado para comprovação do ADM.");
     } catch (error) {
