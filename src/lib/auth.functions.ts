@@ -62,7 +62,12 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
         ? profiles.select("id, telefone, telefone_status").eq("account_code", identifier.toUpperCase())
         : profiles.select("id, telefone, telefone_status").ilike("email", identifier);
       const { data: matches, error } = await query.limit(2);
-      if (error || !matches || matches.length !== 1) {
+      if (error) {
+        console.error("[auth-login] Falha ao localizar identificador:", { code: error.code, message: error.message });
+        throw new Error("Identificador ou palavra-passe incorrectos.");
+      }
+      if (!matches || matches.length !== 1) {
+        console.warn("[auth-login] Identificador sem correspondência única.");
         throw new Error("Identificador ou palavra-passe incorrectos.");
       }
       accountId = matches[0].id;
@@ -74,7 +79,10 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     const { data: userResult, error: userError } =
       await supabaseAdmin.auth.admin.getUserById(accountId);
     const user = userResult?.user;
-    if (userError || !user) throw new Error("Identificador ou palavra-passe incorrectos.");
+    if (userError || !user) {
+      console.error("[auth-login] Conta Auth não localizada para o perfil:", { code: userError?.code, message: userError?.message });
+      throw new Error("Identificador ou palavra-passe incorrectos.");
+    }
 
     // O número é validado pelo ADM no perfil. Sem SMS, não exigimos
     // phone_confirmed_at do Supabase Auth para permitir o acesso por telefone.
@@ -93,7 +101,15 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
       : user.phone && user.phone_confirmed_at
         ? { phone: user.phone, password: data.password }
         : null;
-    if (!credentials) throw new Error("Esta conta não tem uma credencial de autenticação compatível.");
+    if (!credentials) {
+      console.error("[auth-login] Conta sem credencial compatível:", {
+        hasEmail: !!user.email,
+        hasPhone: !!user.phone,
+        phoneConfirmed: !!user.phone_confirmed_at,
+        isCode,
+      });
+      throw new Error("Esta conta não tem uma credencial de autenticação compatível.");
+    }
 
     const url = import.meta.env["VITE_SUPABASE_URL"] || process.env["SUPABASE_URL"];
     const key = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] || process.env["SUPABASE_PUBLISHABLE_KEY"];
@@ -104,6 +120,15 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
     const { data: authResult, error: authError } =
       await authClient.auth.signInWithPassword(credentials);
     if (authError || !authResult.session) {
+      // Nunca registar a palavra-passe nem o email interno da conta.
+      console.error("[auth-login] Auth rejeitou as credenciais:", {
+        code: authError?.code,
+        message: authError?.message,
+        status: authError?.status,
+        hasEmailCredential: "email" in credentials,
+        hasPhoneCredential: "phone" in credentials,
+        isCode,
+      });
       throw new Error("Identificador ou palavra-passe incorrectos.");
     }
     return {
