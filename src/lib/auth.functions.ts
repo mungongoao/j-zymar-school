@@ -86,29 +86,33 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
 
     // O número é validado pelo ADM no perfil. Sem SMS, não exigimos
     // phone_confirmed_at do Supabase Auth para permitir o acesso por telefone.
+    const emailCanAuthenticate = !!user.email && !!user.email_confirmed_at;
     const phoneCanAuthenticate = !!profilePhone
       && profilePhoneStatus === "VALIDADO"
-      && (!!user.email || (!!user.phone && !!user.phone_confirmed_at));
+      && !!user.phone
+      && !!user.phone_confirmed_at;
 
     if (isPhone && !phoneCanAuthenticate) {
       throw new Error("Telefone ainda não validado pelo ADM. Utilize o email ou o identificador ID-.");
     }
 
-    // O identificador localiza a conta. Autenticar por email quando existir;
-    // nas contas antigas sem email em auth.users, usar o telefone confirmado.
-    const credentials = user.email
-      ? { email: user.email, password: data.password }
-      : user.phone && user.phone_confirmed_at
-        ? { phone: user.phone, password: data.password }
+    // Só usar email quando estiver confirmado. Caso contrário, recorrer
+    // ao telefone confirmado no Auth e validado pelo ADM no perfil.
+    const credentials = emailCanAuthenticate
+      ? { email: user.email!, password: data.password }
+      : phoneCanAuthenticate
+        ? { phone: user.phone!, password: data.password }
         : null;
     if (!credentials) {
       console.error("[auth-login] Conta sem credencial compatível:", {
         hasEmail: !!user.email,
+        emailConfirmed: !!user.email_confirmed_at,
         hasPhone: !!user.phone,
         phoneConfirmed: !!user.phone_confirmed_at,
+        profilePhoneValidated: profilePhoneStatus === "VALIDADO",
         isCode,
       });
-      throw new Error("Esta conta não tem uma credencial de autenticação compatível.");
+      throw new Error("Esta conta não tem email confirmado nem telefone validado para autenticação.");
     }
 
     const url = import.meta.env["VITE_SUPABASE_URL"] || process.env["SUPABASE_URL"];
