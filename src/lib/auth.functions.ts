@@ -86,21 +86,16 @@ export const entrarComIdentificador = createServerFn({ method: "POST" })
       throw new Error("Telefone ainda não validado pelo ADM. Utilize o email ou o identificador ID-.");
     }
 
-    // O identificador localiza a conta; a palavra-passe continua a ser verificada pelo Auth.
-    const credentials = isPhone
-      ? !phoneCanAuthenticate
-        ? null
-        : user.email
-          ? { email: user.email, password: data.password }
-          : user.phone && user.phone_confirmed_at
-            ? { phone: user.phone, password: data.password }
-            : null
-      : user.email
-        ? { email: user.email, password: data.password }
+    // O identificador localiza a conta. Autenticar por email quando existir;
+    // nas contas antigas sem email em auth.users, usar o telefone confirmado.
+    const credentials = user.email
+      ? { email: user.email, password: data.password }
+      : user.phone && user.phone_confirmed_at
+        ? { phone: user.phone, password: data.password }
         : null;
     if (!credentials) throw new Error("Esta conta não tem uma credencial de autenticação compatível.");
 
-    const url = process.env["SUPABASE_URL"];
+    const url = import.meta.env["VITE_SUPABASE_URL"] || process.env["SUPABASE_URL"];
     const key = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] || process.env["SUPABASE_PUBLISHABLE_KEY"];
     if (!url || !key) throw new Error("Configuração de autenticação indisponível.");
     const authClient = createClient(url, key, {
