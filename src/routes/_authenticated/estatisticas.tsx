@@ -91,17 +91,30 @@ function Estatisticas() {
   });
 
   const t = tri === "final" ? null : Number(tri);
+  // Conta disciplinas com avaliação efectivamente registada no período seleccionado.
+  // No modo Final, considera disciplinas com classificação final calculável.
+  const disciplinasComNotas = (a: Aluno): number => {
+    const discs = disciplinas.filter((d) => d.classe === a.classe);
+    return discs.filter((d) => {
+      const ns = notas.filter((n) => n.student_id === a.id && n.subject_id === d.id);
+      if (t == null) return resumoDisciplina(a.classe, d.nome, ns).positiva != null;
+      const n = ns.find((x) => x.trimestre === t);
+      return (isQualitativa(a.classe) ? n?.qualitativo ?? null : mediaTrimestral(n)) != null;
+    }).length;
+  };
   const resultadoAluno = (a: Aluno): string | null => {
     const discs = disciplinas.filter((d) => d.classe === a.classe);
     if (t == null) {
-      const resumos = discs.map((d) => ({ extra: d.extra, r: resumoDisciplina(a.classe, d.nome, notas.filter((n) => n.student_id === a.id && n.subject_id === d.id)) }));
+      const resumos = discs
+        .map((d) => ({ extra: d.extra, r: resumoDisciplina(a.classe, d.nome, notas.filter((n) => n.student_id === a.id && n.subject_id === d.id)) }))
+        .filter((x) => x.r.positiva != null);
       return resultadoFinal(a.classe, resumos)?.texto ?? null;
     }
     const faltas = notas.filter((n) => n.student_id === a.id && n.trimestre === t).reduce((s, n) => s + (n.faltas ?? 0), 0);
     const medias = discs.map((d) => {
       const n = notas.find((x) => x.student_id === a.id && x.subject_id === d.id && x.trimestre === t);
       return { extra: d.extra, disciplina: d.nome, v: isQualitativa(a.classe) ? n?.qualitativo ?? null : mediaTrimestral(n) };
-    });
+    }).filter((x) => x.v != null);
     return resultadoTrimestreDetalhado(a.classe, medias, faltas);
   };
 
@@ -109,11 +122,11 @@ function Estatisticas() {
     const daClasse = alunos.filter((a) => a.classe === c);
     const activos = daClasse.filter((a) => a.estado === "Activo");
     const desistentes = daClasse.filter((a) => a.estado === "Desistente");
-    // Só conta como avaliado quando o resultado do período pode ser calculado
-    // com todos os elementos curriculares exigidos; notas parciais não contam.
-    const avaliados = activos.filter((a) => resultadoAluno(a) !== null);
+    // Avaliado: aluno com notas em mais de 9 disciplinas no período seleccionado.
+    const avaliados = activos.filter((a) => disciplinasComNotas(a) > 9);
+    const naoAvaliados = activos.filter((a) => disciplinasComNotas(a) <= 9);
     const comApr = avaliados.filter((a) => { const r = resultadoAluno(a); return r === "Transita" || r === "Apto"; });
-    const semApr = avaliados.filter((a) => { const r = resultadoAluno(a); return r === "Não Transita" || r === "Não Apto"; });
+    const semApr = avaliados.filter((a) => !comApr.includes(a));
     const profsClasse = new Set(profs.filter((p) => disciplinas.some((d) => d.id === p.subject_id && d.classe === c)).map((p) => p.user_id));
     const generoProf = new Map(profs.map((p) => [p.user_id, p.genero]));
     const profLista = Array.from(profsClasse);
@@ -122,7 +135,7 @@ function Estatisticas() {
       turmas: new Set(activos.map((a) => a.turma)).size,
       professores: { mf: profLista.length, f: profLista.filter((id) => generoProf.get(id) === "F").length },
       matriculados: contar(activos), desistentes: contar(desistentes),
-      avaliados: contar(avaliados), comApr: contar(comApr), semApr: contar(semApr),
+      avaliados: contar(avaliados), naoAvaliados: contar(naoAvaliados), comApr: contar(comApr), semApr: contar(semApr),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [alunos, disciplinas, notas, profs, tri]);
@@ -136,7 +149,7 @@ function Estatisticas() {
     window.addEventListener("afterprint", () => { document.title = anterior; }, { once: true });
     window.print();
   }
-  const soma = (ls: typeof linhas, k: "matriculados" | "desistentes" | "avaliados" | "comApr" | "semApr" | "professores") =>
+  const soma = (ls: typeof linhas, k: "matriculados" | "desistentes" | "avaliados" | "naoAvaliados" | "comApr" | "semApr" | "professores") =>
     ({ mf: ls.reduce((s, l) => s + l[k].mf, 0), f: ls.reduce((s, l) => s + l[k].f, 0) });
   const cel = (c: Contagem, base?: number) => <><td>{c.mf}</td><td>{c.f}</td>{base !== undefined && <td>{percentagem(c.mf, base)}%</td>}</>;
 
@@ -168,9 +181,9 @@ function Estatisticas() {
                 <tr>
                   <th rowSpan={2}>Nível de ensino</th><th rowSpan={2}>Classe</th>
                   <th colSpan={2}>Professores</th><th rowSpan={2}>Turmas</th><th colSpan={2}>Matriculados</th>
-                  <th colSpan={3}>Desistentes</th><th colSpan={3}>Avaliados</th><th colSpan={3}>Com Aproveitamento</th><th colSpan={3}>Sem Aproveitamento</th>
+                  <th colSpan={3}>Desistentes</th><th colSpan={3}>Avaliados</th><th colSpan={3}>Não Avaliados</th><th colSpan={3}>Com Aproveitamento</th><th colSpan={3}>Sem Aproveitamento</th>
                 </tr>
-                <tr>{Array.from({ length: 6 }).map((_, i) => <Fragment key={i}><th>MF</th><th>F</th>{i >= 2 && <th>%</th>}</Fragment>)}</tr>
+                <tr>{Array.from({ length: 7 }).map((_, i) => <Fragment key={i}><th>MF</th><th>F</th>{i >= 2 && <th>%</th>}</Fragment>)}</tr>
               </thead>
               <tbody>
                 {["Educação Pré-Escolar", "Ensino Primário", "I Ciclo do Ensino Secundário"].map((ciclo) => {
@@ -182,13 +195,13 @@ function Estatisticas() {
                         <tr key={l.classe}>
                           {i === 0 && <td rowSpan={ls.length} className="esq"><b>{ciclo}</b></td>}
                           <td>{nomeClasse(l.classe)}</td>
-                          {cel(l.professores)}<td>{l.turmas}</td>{cel(l.matriculados)}{cel(l.desistentes, l.matriculados.mf + l.desistentes.mf)}{cel(l.avaliados, l.matriculados.mf + l.desistentes.mf)}{cel(l.comApr, l.avaliados.mf)}{cel(l.semApr, l.avaliados.mf)}
+                          {cel(l.professores)}<td>{l.turmas}</td>{cel(l.matriculados)}{cel(l.desistentes, l.matriculados.mf + l.desistentes.mf)}{cel(l.avaliados, l.matriculados.mf)}{cel(l.naoAvaliados, l.matriculados.mf)}{cel(l.comApr, l.avaliados.mf)}{cel(l.semApr, l.avaliados.mf)}
                         </tr>
                       ))}
                       <tr className="font-semibold">
                         <td colSpan={2}>Subtotal — {ciclo}</td>
                         {cel(soma(ls, "professores"))}<td>{ls.reduce((s, l) => s + l.turmas, 0)}</td>
-                        {cel(soma(ls, "matriculados"))}{cel(soma(ls, "desistentes"), soma(ls, "matriculados").mf + soma(ls, "desistentes").mf)}{cel(soma(ls, "avaliados"), soma(ls, "matriculados").mf + soma(ls, "desistentes").mf)}{cel(soma(ls, "comApr"), soma(ls, "avaliados").mf)}{cel(soma(ls, "semApr"), soma(ls, "avaliados").mf)}
+                        {cel(soma(ls, "matriculados"))}{cel(soma(ls, "desistentes"), soma(ls, "matriculados").mf + soma(ls, "desistentes").mf)}{cel(soma(ls, "avaliados"), soma(ls, "matriculados").mf)}{cel(soma(ls, "naoAvaliados"), soma(ls, "matriculados").mf)}{cel(soma(ls, "comApr"), soma(ls, "avaliados").mf)}{cel(soma(ls, "semApr"), soma(ls, "avaliados").mf)}
                       </tr>
                     </Fragment>
                   );
