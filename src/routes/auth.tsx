@@ -30,6 +30,7 @@ const registoSchema = z.object({
   email: z.string().trim().email("Email inválido").max(255).or(z.literal("")).optional(),
   telefone: z.string().trim().min(9, "Introduza um telefone válido").max(20),
   senha: z.string().min(8, "A palavra-passe deve ter pelo menos 8 caracteres").max(72),
+  genero: z.enum(["M", "F"], { required_error: "Seleccione o género." }),
 });
 
 function normalizarTelefone(valor: string) {
@@ -49,7 +50,7 @@ function AuthPage() {
   const [nome, setNome] = useState("");
   const [telefone, setTelefone] = useState("");
   const [cargo, setCargo] = useState("professor");
-  const [genero, setGenero] = useState("M");
+  const [genero, setGenero] = useState("");
   const [aba, setAba] = useState("entrar");
   const [mostrar, setMostrar] = useState(false);
   const [recuperar, setRecuperar] = useState(false);
@@ -107,7 +108,7 @@ function AuthPage() {
 
   async function registar(e: React.FormEvent) {
     e.preventDefault();
-    const p = registoSchema.safeParse({ nome, email, telefone, senha });
+    const p = registoSchema.safeParse({ nome, email, telefone, senha, genero });
     if (!p.success) return void toast.error(p.error.issues[0]?.message);
     setLoading(true);
     try {
@@ -187,6 +188,16 @@ function AuthPage() {
                 <div><Label>Nome completo</Label><Input required value={nome} onChange={(e) => setNome(e.target.value)} /></div>
                 <div><Label>Email (opcional)</Label><Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
                 <div><Label>Telefone</Label><Input type="tel" autoComplete="tel" required placeholder="+244 9XX XXX XXX" value={telefone} onChange={(e) => setTelefone(e.target.value)} /></div>
+                <div>
+                  <Label>Género</Label>
+                  <Select value={genero} onValueChange={setGenero}>
+                    <SelectTrigger><SelectValue placeholder="Seleccione o género" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="M">Masculino</SelectItem>
+                      <SelectItem value="F">Feminino</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div><Label>Palavra-passe</Label><div className="relative"><Input type={mostrar ? "text" : "password"} required value={senha} onChange={(e) => setSenha(e.target.value)} className="pr-12" /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0" aria-label={mostrar ? "Ocultar palavra-passe" : "Mostrar palavra-passe"} onClick={() => setMostrar(!mostrar)}>{mostrar ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</Button></div></div>
                 <div>
                   <Label>Cargo pretendido</Label>
