@@ -297,7 +297,7 @@ function Notas() {
         mac: qual ? null : vals[0] ?? null, npt: qual ? null : isClasseExame(classe) && tri === "3" ? (notas?.find((n) => n.student_id === a.id && n.subject_id === disciplina.id && n.trimestre === Number(tri))?.npt ?? null) : vals[1] ?? null,
         qualitativo: qual ? l.qualitativo || null : null,
         exame_escrito: comExame ? vals[2] ?? null : null, exame_oral: oral ? vals[3] ?? null : null,
-        faltas: me?.podeLancarFaltas ? Math.max(0, parseInt(l.faltas) || 0) : Number(notas?.find((n) => n.student_id === a.id && n.subject_id === disciplina.id && n.trimestre === Number(tri))?.faltas ?? 0),
+        faltas: me?.podeLancarFaltas ? Math.max(0, parseInt(l.faltas) || 0) : Number(notasDisponiveis.find((n) => n.student_id === a.id && n.subject_id === disciplina.id && n.trimestre === Number(tri))?.faltas ?? 0),
         updated_at: new Date().toISOString(),
       });
     }
