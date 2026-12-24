@@ -125,7 +125,32 @@ function Notas() {
         if (!navigator.onLine) { setEstadoOffline("offline"); return; }
         if (document.visibilityState !== "visible") { setEstadoOffline("pendente"); return; }
         const quantidadePendente = await contarOperacoesPendentes(me.id);
-        if (quantidadePendente === 0) { setEstadoOffline("online"); return; }
+        if (quantidadePendente === 0) {
+          // Ao regressar online sem notas pendentes, fecha a reserva anterior.
+          // O bloco continua descontado integralmente, mesmo que tenha sido usado parcialmente.
+          if (me.isProfessor && !me.isStaff && chaveReservaOffline) {
+            const reservaLocal = await lerDadosOffline<ReservaOffline>(chaveReservaOffline);
+            const reserva = reservaLocal?.dados;
+            if (reserva && new Date(reserva.expires_at).getTime() > Date.now()) {
+              const { error: abrirErro } = await (supabase as any).rpc("teacher_offline_lease_begin_sync", { _lease_id: reserva.lease_id });
+              if (abrirErro) {
+                setEstadoOffline("erro");
+                toast.error("Não foi possível fechar a reserva offline: " + abrirErro.message);
+                return;
+              }
+              const { error: fecharErro } = await (supabase as any).rpc("teacher_offline_lease_finish_sync", { _lease_id: reserva.lease_id });
+              if (fecharErro) {
+                setEstadoOffline("erro");
+                toast.error("Não foi possível concluir a reserva offline: " + fecharErro.message);
+                return;
+              }
+              await eliminarDadosOffline(chaveReservaOffline);
+              setReservaOffline(null);
+            }
+          }
+          setEstadoOffline("online");
+          return;
+        }
 
         let leaseId: string | null = null;
         let sincronizacaoComReserva = false;
@@ -220,8 +245,15 @@ function Notas() {
   async function prepararTrabalhoOffline() {
     if (!me?.id || !me.isProfessor || me.isStaff) return;
     if (!navigator.onLine) return void toast.error("É necessário estar online para reservar o tempo offline.");
-    if (reservaOffline && Date.now() < reservaOffline.local_deadline_at && new Date(reservaOffline.expires_at).getTime() > Date.now()) {
-      return void toast.info("Já existe uma reserva offline válida neste dispositivo.");
+    if (reservaOffline && new Date(reservaOffline.expires_at).getTime() > Date.now()) {
+      const pendentes = await contarOperacoesPendentes(me.id);
+      if (pendentes > 0) return void toast.info("Sincronize primeiro as notas pendentes para fechar a reserva anterior.");
+      const { error: abrirErro } = await (supabase as any).rpc("teacher_offline_lease_begin_sync", { _lease_id: reservaOffline.lease_id });
+      if (abrirErro) return void toast.error("Não foi possível fechar a reserva anterior: " + abrirErro.message);
+      const { error: fecharErro } = await (supabase as any).rpc("teacher_offline_lease_finish_sync", { _lease_id: reservaOffline.lease_id });
+      if (fecharErro) return void toast.error("Não foi possível concluir a reserva anterior: " + fecharErro.message);
+      if (chaveReservaOffline) await eliminarDadosOffline(chaveReservaOffline);
+      setReservaOffline(null);
     }
     const { data, error } = await (supabase as any).rpc("teacher_usage_reserve_offline");
     if (error) return void toast.error("Não foi possível reservar o tempo offline: " + error.message);
@@ -240,7 +272,7 @@ function Notas() {
     await guardarDadosOffline(chaveReservaOffline, reserva);
     setReservaOffline(reserva);
     window.dispatchEvent(new Event("teacher-offline-lease-reserved"));
-    toast.success(`Reserva emitida: ${Math.floor(reserva.reserved_seconds / 3600)}h ${Math.floor((reserva.reserved_seconds % 3600) / 60)}min. O saldo foi descontado integralmente.`);
+    toast.success(`Reserva emitida: ${Math.floor(reserva.reserved_seconds / 3600)}h ${Math.floor((reserva.reserved_seconds % 3600) / 60)}min. O bloco foi descontado integralmente.`);
   }
 
   const formatarTempo = (total: number) => {
@@ -313,7 +345,7 @@ function Notas() {
         </Select>
         {me?.isProfessor && !me.isStaff && (
           <Button variant="outline" onClick={prepararTrabalhoOffline} disabled={estadoOffline === "offline"}>
-            Reservar tempo offline
+            Reservar até 1 hora offline
           </Button>
         )}
         <Button onClick={guardar} disabled={!disciplina}>Salvar notas na pauta trimestral</Button>
