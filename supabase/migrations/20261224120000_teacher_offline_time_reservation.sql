@@ -66,6 +66,45 @@ ALTER TABLE public.teacher_offline_leases ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.teacher_offline_leases FROM anon, authenticated;
 GRANT ALL ON public.teacher_offline_leases TO service_role;
 
+
+-- A pausa também respeita o saldo adicional atribuído pelo ADM.
+CREATE OR REPLACE FUNCTION public.teacher_usage_pause()
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+DECLARE
+  v_user uuid := auth.uid();
+  v_day date := (now() AT TIME ZONE 'Africa/Luanda')::date;
+  v_usage public.teacher_daily_usage%ROWTYPE;
+  v_elapsed integer := 0;
+  v_limit integer;
+BEGIN
+  IF v_user IS NULL THEN RETURN; END IF;
+
+  SELECT * INTO v_usage
+  FROM public.teacher_daily_usage
+  WHERE user_id = v_user AND usage_date = v_day
+  FOR UPDATE;
+
+  IF NOT FOUND OR NOT v_usage.session_active THEN RETURN; END IF;
+
+  v_limit := public.teacher_daily_limit_seconds(now()) + coalesce(v_usage.extra_seconds, 0);
+  IF v_usage.last_heartbeat_at IS NOT NULL
+     AND now() - v_usage.last_heartbeat_at <= interval '45 seconds' THEN
+    v_elapsed := greatest(0, floor(extract(epoch FROM now() - v_usage.last_heartbeat_at))::integer);
+  END IF;
+
+  UPDATE public.teacher_daily_usage
+  SET used_seconds = least(v_limit, used_seconds + v_elapsed),
+      session_active = false,
+      last_heartbeat_at = NULL,
+      updated_at = now()
+  WHERE user_id = v_user AND usage_date = v_day;
+END;
+$;
+
 -- Emite uma única autorização por dia. Reserva TODO o saldo restante:
 -- assim o servidor nunca disponibiliza novamente esse tempo para uma sessão online.
 CREATE OR REPLACE FUNCTION public.teacher_usage_reserve_offline()
