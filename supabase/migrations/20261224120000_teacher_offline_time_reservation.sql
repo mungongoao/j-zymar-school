@@ -37,7 +37,7 @@ GRANT ALL ON public.teacher_offline_leases TO service_role;
 -- Emite uma única autorização por dia. Reserva TODO o saldo restante:
 -- assim o servidor nunca disponibiliza novamente esse tempo para uma sessão online.
 CREATE OR REPLACE FUNCTION public.teacher_usage_reserve_offline()
-RETURNS TABLE(lease_id uuid, reserved_seconds integer, expires_at timestamptz)
+RETURNS TABLE(lease_id uuid, reserved_seconds integer, issued_at timestamptz, expires_at timestamptz)
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
@@ -87,6 +87,7 @@ BEGIN
   IF FOUND THEN
     lease_id := v_existing.lease_id;
     reserved_seconds := v_existing.reserved_seconds;
+    issued_at := v_existing.issued_at;
     expires_at := v_existing.expires_at;
     RETURN NEXT;
     RETURN;
@@ -116,12 +117,10 @@ BEGIN
       updated_at = now()
   WHERE user_id = v_user AND usage_date = v_day;
 
-  INSERT INTO public.teacher_offline_leases(user_id, usage_date, reserved_seconds, expires_at)
+  INSERT INTO public.teacher_offline_leases AS new_lease(user_id, usage_date, reserved_seconds, expires_at)
   VALUES (v_user, v_day, v_remaining, v_expiry)
-  RETURNING teacher_offline_leases.lease_id,
-            teacher_offline_leases.reserved_seconds,
-            teacher_offline_leases.expires_at
-  INTO lease_id, reserved_seconds, expires_at;
+  RETURNING new_lease.lease_id, new_lease.reserved_seconds, new_lease.issued_at, new_lease.expires_at
+  INTO lease_id, reserved_seconds, issued_at, expires_at;
 
   RETURN NEXT;
 END;
