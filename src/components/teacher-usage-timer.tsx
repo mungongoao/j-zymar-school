@@ -129,11 +129,14 @@ export function TeacherUsageTimer() {
     const close = () => { void (supabase as any).rpc("teacher_usage_pause"); };
     ["pointerdown", "keydown", "touchstart", "scroll"].forEach((event) => window.addEventListener(event, activity, { passive: true }));
     document.addEventListener("visibilitychange", visibility);
+    const reservaEmitida = () => { void pause(); };
+    window.addEventListener("teacher-offline-lease-reserved", reservaEmitida);
     window.addEventListener("pagehide", close);
     return () => {
       window.clearInterval(heartbeat);
       ["pointerdown", "keydown", "touchstart", "scroll"].forEach((event) => window.removeEventListener(event, activity));
       document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("teacher-offline-lease-reserved", reservaEmitida);
       window.removeEventListener("pagehide", close);
       void pause();
     };
