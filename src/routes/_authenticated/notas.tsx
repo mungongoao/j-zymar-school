@@ -128,7 +128,7 @@ function Notas() {
         if (quantidadePendente === 0) {
           // Ao regressar online sem notas pendentes, fecha a reserva anterior.
           // O bloco continua descontado integralmente, mesmo que tenha sido usado parcialmente.
-          if (me.isProfessor && !me.isStaff && chaveReservaOffline) {
+          if (me.isProfessor && !me.isStaff && !me.isCoordenador && chaveReservaOffline) {
             const reservaLocal = await lerDadosOffline<ReservaOffline>(chaveReservaOffline);
             const reserva = reservaLocal?.dados;
             if (reserva && new Date(reserva.expires_at).getTime() > Date.now()) {
@@ -154,7 +154,7 @@ function Notas() {
 
         let leaseId: string | null = null;
         let sincronizacaoComReserva = false;
-        if (me.isProfessor && !me.isStaff) {
+        if (me.isProfessor && !me.isStaff && !me.isCoordenador) {
           const reservaLocal = chaveReservaOffline ? await lerDadosOffline<ReservaOffline>(chaveReservaOffline) : null;
           const reserva = reservaLocal?.dados;
           if (reserva && new Date(reserva.expires_at).getTime() > Date.now()) {
@@ -243,7 +243,7 @@ function Notas() {
   }, [visiveis, notasDisponiveis, disc, tri]);
 
   async function prepararTrabalhoOffline() {
-    if (!me?.id || !me.isProfessor || me.isStaff) return;
+    if (!me?.id || !me.isProfessor || me.isStaff || me.isCoordenador) return;
     if (!navigator.onLine) return void toast.error("É necessário estar online para reservar o tempo offline.");
     if (reservaOffline && new Date(reservaOffline.expires_at).getTime() > Date.now()) {
       const pendentes = await contarOperacoesPendentes(me.id);
@@ -304,7 +304,7 @@ function Notas() {
     if (!rows.length) return;
     if (!navigator.onLine) {
       try {
-        if (me?.isProfessor && !me.isStaff) {
+        if (me?.isProfessor && !me.isStaff && !me.isCoordenador) {
           const reservaLocal = chaveReservaOffline ? await lerDadosOffline<ReservaOffline>(chaveReservaOffline) : null;
           const reserva = reservaLocal?.dados;
           if (!reserva || Date.now() >= reserva.local_deadline_at || Date.now() >= new Date(reserva.expires_at).getTime()) {
@@ -343,7 +343,7 @@ function Notas() {
           <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
           <SelectContent>{["1", "2", "3"].map((t) => <SelectItem key={t} value={t}>{t}º Trimestre</SelectItem>)}</SelectContent>
         </Select>
-        {me?.isProfessor && !me.isStaff && (
+        {me?.isProfessor && !me.isStaff && !me.isCoordenador && (
           <Button variant="outline" onClick={prepararTrabalhoOffline} disabled={estadoOffline === "offline"}>
             Reservar até 1 hora offline
           </Button>
