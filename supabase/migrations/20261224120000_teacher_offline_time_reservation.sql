@@ -212,7 +212,10 @@ DECLARE
   v_access public.teacher_access_control%ROWTYPE;
   v_day date := (now() AT TIME ZONE 'Africa/Luanda')::date;
 BEGIN
-  IF v_user IS NULL THEN RAISE EXCEPTION 'Sessão não autenticada.'; END IF;
+  IF v_user IS NULL OR NOT public.has_role(v_user, 'professor')
+     OR public.is_staff(v_user) OR public.is_coordinator(v_user) THEN
+    RAISE EXCEPTION 'A autorização offline está disponível apenas para Professores elegíveis.';
+  END IF;
 
   SELECT * INTO v_access
   FROM public.teacher_access_control
