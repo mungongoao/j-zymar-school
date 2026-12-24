@@ -105,8 +105,8 @@ BEGIN
 END;
 $;
 
--- Emite uma única autorização por dia. Reserva TODO o saldo restante:
--- assim o servidor nunca disponibiliza novamente esse tempo para uma sessão online.
+-- Emite um bloco de até 1 hora. O bloco é descontado integralmente, mesmo
+-- que o Professor regresse antes; um novo bloco exige fechar/sincronizar o anterior.
 CREATE OR REPLACE FUNCTION public.teacher_usage_reserve_offline()
 RETURNS TABLE(lease_id uuid, reserved_seconds integer, issued_at timestamptz, expires_at timestamptz)
 LANGUAGE plpgsql
@@ -120,6 +120,7 @@ DECLARE
   v_usage public.teacher_daily_usage%ROWTYPE;
   v_limit integer;
   v_remaining integer;
+  v_reserved integer;
   v_existing public.teacher_offline_leases%ROWTYPE;
   v_expiry timestamptz := ((v_day + 1)::timestamp AT TIME ZONE 'Africa/Luanda') - interval '1 second';
 BEGIN
@@ -180,16 +181,17 @@ BEGIN
     RAISE EXCEPTION 'Não há saldo diário disponível para reservar.';
   END IF;
 
-  -- Reserva e desconta integralmente o saldo, mesmo que o Professor regresse antes.
+  -- Reserva até 60 minutos e desconta o bloco completo no servidor.
+  v_reserved := least(3600, v_remaining);
   UPDATE public.teacher_daily_usage
-  SET used_seconds = v_limit,
+  SET used_seconds = used_seconds + v_reserved,
       session_active = false,
       last_heartbeat_at = NULL,
       updated_at = now()
   WHERE user_id = v_user AND usage_date = v_day;
 
   INSERT INTO public.teacher_offline_leases AS new_lease(user_id, usage_date, reserved_seconds, expires_at)
-  VALUES (v_user, v_day, v_remaining, v_expiry)
+  VALUES (v_user, v_day, v_reserved, v_expiry)
   RETURNING new_lease.lease_id, new_lease.reserved_seconds, new_lease.issued_at, new_lease.expires_at
   INTO lease_id, reserved_seconds, issued_at, expires_at;
 
