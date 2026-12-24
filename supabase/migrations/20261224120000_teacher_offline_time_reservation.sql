@@ -30,6 +30,38 @@ CREATE TABLE IF NOT EXISTS public.teacher_offline_leases (
 CREATE INDEX IF NOT EXISTS teacher_offline_leases_user_day_idx
   ON public.teacher_offline_leases(user_id, usage_date, status);
 
+-- Uma revogação administrativa invalida imediatamente reservas ainda abertas.
+CREATE OR REPLACE FUNCTION public.revoke_teacher_offline_leases_on_access_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+BEGIN
+  IF NOT NEW.enabled THEN
+    UPDATE public.teacher_offline_leases
+    SET status = 'revoked', sync_deadline_at = NULL
+    WHERE user_id = NEW.user_id
+      AND status IN ('issued', 'syncing');
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS revoke_offline_leases_after_access_insert ON public.teacher_access_control;
+CREATE TRIGGER revoke_offline_leases_after_access_insert
+AFTER INSERT ON public.teacher_access_control
+FOR EACH ROW
+WHEN (NEW.enabled = false)
+EXECUTE FUNCTION public.revoke_teacher_offline_leases_on_access_change();
+
+DROP TRIGGER IF EXISTS revoke_offline_leases_after_access_update ON public.teacher_access_control;
+CREATE TRIGGER revoke_offline_leases_after_access_update
+AFTER UPDATE OF enabled ON public.teacher_access_control
+FOR EACH ROW
+WHEN (NEW.enabled = false)
+EXECUTE FUNCTION public.revoke_teacher_offline_leases_on_access_change();
+
 ALTER TABLE public.teacher_offline_leases ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.teacher_offline_leases FROM anon, authenticated;
 GRANT ALL ON public.teacher_offline_leases TO service_role;
