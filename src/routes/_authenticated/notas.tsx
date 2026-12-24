@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { TurmaSelect } from "@/components/turma-select";
 import { ClasseSelect, PageTitle } from "@/components/escola";
+import { guardarNotasPendentes, guardarCacheNotas, lerCacheNotas, listarNotasPendentes, sincronizarFilaNotas, guardarDadosOffline, lerDadosOffline, eliminarDadosOffline, contarOperacoesPendentes, type NotaPendente } from "@/lib/offline-notas";
 
 export const Route = createFileRoute("/_authenticated/notas")({
   head: () => ({ meta: [{ title: "Lançar Notas — J. ZYMAR" }, { name: "description", content: "Lançamento de notas por disciplina." }] }),
@@ -38,6 +39,21 @@ function Notas() {
   });
   const qc = useQueryClient();
   const [linhas, setLinhas] = useState<Record<number, Linha>>({});
+  const [notasOffline, setNotasOffline] = useState<NotaPendente[]>([]);
+  const sincronizacaoEmCurso = useRef(false);
+  const [estadoOffline, setEstadoOffline] = useState<"online" | "offline" | "pendente" | "erro">(
+    typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "online",
+  );
+  type ReservaOffline = { lease_id: string; reserved_seconds: number; issued_at: string; expires_at: string; local_deadline_at: number };
+  const chaveReservaOffline = me?.id ? "reserva-offline-professor:" + me.id : "";
+  const [reservaOffline, setReservaOffline] = useState<ReservaOffline | null>(null);
+  const [segundosReserva, setSegundosReserva] = useState(0);
+  const notasDisponiveis = useMemo(() => {
+    const mapa = new Map<string, any>();
+    for (const n of notas ?? []) mapa.set(`${n.student_id}:${n.subject_id}:${n.trimestre}`, n);
+    for (const n of notasOffline) mapa.set(`${n.student_id}:${n.subject_id}:${n.trimestre}`, n);
+    return [...mapa.values()];
+  }, [notas, notasOffline]);
 
   const permitidas = useMemo(
     () => (disciplinas ?? []).filter((d) => me?.isStaff || me?.isCoordenador || atrib?.some((a) => a.subject_id === d.id)),
@@ -58,16 +74,181 @@ function Notas() {
   const podeLancarNotas = !!me && (me.isStaff || me.isProfessor);
 
   useEffect(() => { setDisc(""); }, [classe]);
+
+  useEffect(() => {
+    if (!me?.id) return;
+    let activo = true;
+    void (async () => {
+      try {
+        const [cache, pendentes] = await Promise.all([
+          lerCacheNotas(me.id, classe),
+          listarNotasPendentes(me.id, classe),
+        ]);
+        if (activo) setNotasOffline([...cache, ...pendentes]);
+      } catch (error) {
+        console.warn("Não foi possível ler notas offline:", error);
+      }
+    })();
+    return () => { activo = false; };
+  }, [me?.id, classe]);
+
+  useEffect(() => {
+    if (!me?.id || !notas?.length) return;
+    void guardarCacheNotas(me.id, classe, notas as NotaPendente[]).catch((error) =>
+      console.warn("Não foi possível actualizar a cópia local das notas:", error),
+    );
+  }, [me?.id, classe, notas]);
+
+  useEffect(() => {
+    if (!chaveReservaOffline) return;
+    let activo = true;
+    void lerDadosOffline<ReservaOffline>(chaveReservaOffline).then((item) => {
+      if (activo && item?.dados) setReservaOffline(item.dados);
+    }).catch((error) => console.warn("Não foi possível recuperar a reserva offline:", error));
+    return () => { activo = false; };
+  }, [chaveReservaOffline]);
+
+  useEffect(() => {
+    if (!reservaOffline) { setSegundosReserva(0); return; }
+    const actualizar = () => setSegundosReserva(Math.max(0, Math.floor((reservaOffline.local_deadline_at - Date.now()) / 1000)));
+    actualizar();
+    const id = window.setInterval(actualizar, 1000);
+    return () => window.clearInterval(id);
+  }, [reservaOffline]);
+
+  useEffect(() => {
+    if (!me?.id) return;
+    const sincronizar = async () => {
+      if (sincronizacaoEmCurso.current) return;
+      sincronizacaoEmCurso.current = true;
+      try {
+        if (!navigator.onLine) { setEstadoOffline("offline"); return; }
+        if (document.visibilityState !== "visible") { setEstadoOffline("pendente"); return; }
+        const quantidadePendente = await contarOperacoesPendentes(me.id);
+        if (quantidadePendente === 0) { setEstadoOffline("online"); return; }
+
+        let leaseId: string | null = null;
+        let sincronizacaoComReserva = false;
+        if (me.isProfessor && !me.isStaff) {
+          const reservaLocal = chaveReservaOffline ? await lerDadosOffline<ReservaOffline>(chaveReservaOffline) : null;
+          const reserva = reservaLocal?.dados;
+          if (reserva && new Date(reserva.expires_at).getTime() > Date.now()) {
+            const { error: reservaError } = await (supabase as any).rpc("teacher_offline_lease_begin_sync", { _lease_id: reserva.lease_id });
+            if (reservaError) {
+              setEstadoOffline("erro");
+              toast.error("A reserva offline não foi validada. As notas permanecem neste dispositivo: " + reservaError.message);
+              return;
+            }
+            leaseId = reserva.lease_id;
+            sincronizacaoComReserva = true;
+          } else {
+            const { error: acessoError } = await (supabase as any).rpc("teacher_usage_start");
+            if (acessoError) {
+              setEstadoOffline("erro");
+              toast.error("Não foi possível validar o tempo de acesso: " + acessoError.message);
+              return;
+            }
+          }
+        }
+
+        const resultado = await sincronizarFilaNotas(me.id, async (rows) => {
+          const { error } = await supabase.from("grades").upsert(rows as any, { onConflict: "student_id,subject_id,trimestre" });
+          return { error };
+        });
+        if (resultado.erro) {
+          setEstadoOffline("erro");
+          toast.error("A sincronização não terminou. As notas restantes continuam guardadas: " + resultado.erro);
+          return;
+        }
+        if (sincronizacaoComReserva && leaseId) {
+          const { error: concluirErro } = await (supabase as any).rpc("teacher_offline_lease_finish_sync", { _lease_id: leaseId });
+          if (concluirErro) {
+            setEstadoOffline("erro");
+            toast.error("As notas foram enviadas, mas não foi possível concluir a reserva offline. Contacte o ADM.");
+            return;
+          }
+          if (chaveReservaOffline) await eliminarDadosOffline(chaveReservaOffline);
+          setReservaOffline(null);
+        }
+        if (resultado.sincronizadas > 0) {
+          setEstadoOffline("online");
+          toast.success(`${resultado.sincronizadas} conjunto(s) de notas sincronizado(s).`);
+          qc.invalidateQueries({ queryKey: ["notas", classe] });
+          const [cache, pendentes] = await Promise.all([
+            lerCacheNotas(me.id, classe),
+            listarNotasPendentes(me.id, classe),
+          ]);
+          setNotasOffline([...cache, ...pendentes]);
+        } else {
+          setEstadoOffline("online");
+        }
+      } catch (error) {
+        setEstadoOffline("erro");
+        toast.error(error instanceof Error ? error.message : "Falha inesperada ao sincronizar notas.");
+      } finally {
+        sincronizacaoEmCurso.current = false;
+      }
+    };
+    const aoVoltar = () => { void sincronizar(); };
+    const ficouOffline = () => setEstadoOffline("offline");
+    const aoFicarVisivel = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) void sincronizar();
+    };
+    window.addEventListener("online", aoVoltar);
+    window.addEventListener("offline", ficouOffline);
+    document.addEventListener("visibilitychange", aoFicarVisivel);
+    if (navigator.onLine) void sincronizar();
+    else setEstadoOffline("offline");
+    return () => {
+      window.removeEventListener("online", aoVoltar);
+      window.removeEventListener("offline", ficouOffline);
+      document.removeEventListener("visibilitychange", aoFicarVisivel);
+    };
+  }, [me?.id, me?.isProfessor, me?.isStaff, classe, qc, chaveReservaOffline]);
+
   useEffect(() => {
     const m: Record<number, Linha> = {};
     for (const a of visiveis) {
-      const n = notas?.find((x) => x.student_id === a.id && x.subject_id === disc && x.trimestre === Number(tri));
+      const n = notasDisponiveis.find((x) => x.student_id === a.id && x.subject_id === disc && x.trimestre === Number(tri));
       m[a.id] = n
         ? { mac: n.mac?.toString() ?? "", npt: n.npt?.toString() ?? "", qualitativo: n.qualitativo ?? "", exame_escrito: n.exame_escrito?.toString() ?? "", exame_oral: n.exame_oral?.toString() ?? "", faltas: String(n.faltas ?? 0) }
         : { ...vazia };
     }
     setLinhas(m);
-  }, [visiveis, notas, disc, tri]);
+  }, [visiveis, notasDisponiveis, disc, tri]);
+
+  async function prepararTrabalhoOffline() {
+    if (!me?.id || !me.isProfessor || me.isStaff) return;
+    if (!navigator.onLine) return void toast.error("É necessário estar online para reservar o tempo offline.");
+    if (reservaOffline && Date.now() < reservaOffline.local_deadline_at && new Date(reservaOffline.expires_at).getTime() > Date.now()) {
+      return void toast.info("Já existe uma reserva offline válida neste dispositivo.");
+    }
+    const { data, error } = await (supabase as any).rpc("teacher_usage_reserve_offline");
+    if (error) return void toast.error("Não foi possível reservar o tempo offline: " + error.message);
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row?.lease_id || !row?.reserved_seconds || !row?.issued_at || !row?.expires_at) {
+      return void toast.error("O servidor não devolveu uma autorização offline válida.");
+    }
+    const reserva: ReservaOffline = {
+      lease_id: row.lease_id,
+      reserved_seconds: Number(row.reserved_seconds),
+      issued_at: row.issued_at,
+      expires_at: row.expires_at,
+      local_deadline_at: new Date(row.issued_at).getTime() + Number(row.reserved_seconds) * 1000,
+    };
+    if (!chaveReservaOffline) return;
+    await guardarDadosOffline(chaveReservaOffline, reserva);
+    setReservaOffline(reserva);
+    window.dispatchEvent(new Event("teacher-offline-lease-reserved"));
+    toast.success(`Reserva emitida: ${Math.floor(reserva.reserved_seconds / 3600)}h ${Math.floor((reserva.reserved_seconds % 3600) / 60)}min. O saldo foi descontado integralmente.`);
+  }
+
+  const formatarTempo = (total: number) => {
+    const h = Math.floor(total / 3600).toString().padStart(2, "0");
+    const m = Math.floor((total % 3600) / 60).toString().padStart(2, "0");
+    const s = (total % 60).toString().padStart(2, "0");
+    return `${h}:${m}:${s}`;
+  };
 
   const num = (v: string) => (v.trim() === "" ? null : Number(v.replace(",", ".")));
 
@@ -89,6 +270,25 @@ function Notas() {
       });
     }
     if (!rows.length) return;
+    if (!navigator.onLine) {
+      try {
+        if (me?.isProfessor && !me.isStaff) {
+          const reservaLocal = chaveReservaOffline ? await lerDadosOffline<ReservaOffline>(chaveReservaOffline) : null;
+          const reserva = reservaLocal?.dados;
+          if (!reserva || Date.now() >= reserva.local_deadline_at || Date.now() >= new Date(reserva.expires_at).getTime()) {
+            return void toast.error("O tempo reservado para trabalho offline terminou ou não foi preparado. Ligue-se à internet e solicite uma nova reserva antes de continuar.");
+          }
+        }
+        await guardarNotasPendentes(me!.id, classe, rows as NotaPendente[]);
+        await guardarCacheNotas(me!.id, classe, [...notasDisponiveis, ...rows] as NotaPendente[]);
+        setNotasOffline((actual) => [...actual, ...rows] as NotaPendente[]);
+        setEstadoOffline("pendente");
+        toast.success("Notas guardadas neste dispositivo. Aguardam sincronização com a escola.");
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "Não foi possível guardar as notas neste dispositivo.");
+      }
+      return;
+    }
     const { error } = await supabase.from("grades").upsert(rows, { onConflict: "student_id,subject_id,trimestre" });
     if (error) return void toast.error("Não foi possível guardar: " + error.message);
     toast.success("Notas guardadas. Mini-pauta e pautas actualizadas.");
@@ -111,8 +311,20 @@ function Notas() {
           <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
           <SelectContent>{["1", "2", "3"].map((t) => <SelectItem key={t} value={t}>{t}º Trimestre</SelectItem>)}</SelectContent>
         </Select>
+        {me?.isProfessor && !me.isStaff && (
+          <Button variant="outline" onClick={prepararTrabalhoOffline} disabled={estadoOffline === "offline"}>
+            Reservar tempo offline
+          </Button>
+        )}
         <Button onClick={guardar} disabled={!disciplina}>Salvar notas na pauta trimestral</Button>
       </PageTitle>
+      <p className="mb-3 text-sm text-muted-foreground" role="status">
+        {reservaOffline && <span className="mr-2">Reserva offline disponível: {formatarTempo(segundosReserva)}.</span>}
+        {estadoOffline === "offline" ? "Sem ligação — pode preparar notas enquanto durar a reserva offline emitida pelo servidor." :
+          estadoOffline === "pendente" ? "Notas guardadas neste dispositivo; aguardam sincronização." :
+          estadoOffline === "erro" ? "A sincronização encontrou um erro. As notas continuam guardadas neste dispositivo." :
+          "Ligação disponível."}
+      </p>
       {notasLoading && <p className="mb-3 text-sm text-muted-foreground">A carregar todas as notas da classe…</p>}
       {notasError && <p role="alert" className="mb-3 rounded-md border border-destructive p-3 text-sm text-destructive">Não foi possível carregar todas as notas: {erroNotas instanceof Error ? erroNotas.message : "erro desconhecido"}. Actualize a página ou contacte o ADM.</p>}
       {!disciplina ? (
