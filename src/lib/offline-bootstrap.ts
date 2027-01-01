@@ -30,6 +30,15 @@ export async function bootstrapOfflineData(identity: OfflineIdentity): Promise<{
     throw new Error("A sessão não corresponde ao utilizador activo.");
   }
 
+  const safeProfile = identity.profile
+    ? {
+        nome: identity.profile.nome ?? "",
+        genero: identity.profile.genero ?? null,
+        cargo_pretendido: identity.profile.cargo_pretendido ?? "",
+        status: identity.profile.status ?? "",
+      }
+    : null;
+
   const isStaff = identity.papeis.includes("admin") || identity.papeis.includes("pedagogico");
   const isCoordinator = identity.papeis.includes("coordenador");
   const isTeacher = identity.papeis.includes("professor");
@@ -62,7 +71,7 @@ export async function bootstrapOfflineData(identity: OfflineIdentity): Promise<{
     const ids = [...new Set(assignments.map((item) => item.subject_id))];
     if (!ids.length) {
       await saveOfflineSnapshot(identity.id, "identity", {
-        id: identity.id, papeis: identity.papeis, profile: identity.profile,
+        id: identity.id, papeis: identity.papeis, profile: safeProfile,
       });
       await saveOfflineSnapshot(identity.id, "assignments", assignments);
       await saveOfflineSnapshot(identity.id, "subjects", []);
@@ -159,7 +168,7 @@ export async function bootstrapOfflineData(identity: OfflineIdentity): Promise<{
   await saveOfflineSnapshot(identity.id, "identity", {
     id: identity.id,
     papeis: identity.papeis,
-    profile: identity.profile,
+    profile: safeProfile,
   });
   await saveOfflineSnapshot(identity.id, "assignments", assignments);
   await saveOfflineSnapshot(identity.id, "subjects", subjectRows);
