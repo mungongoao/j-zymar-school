@@ -128,6 +128,7 @@ export async function bootstrapOfflineData(identity: OfflineIdentity): Promise<{
       if (error) throw error;
       studentRows = data ?? [];
     }
+  }
 
   const studentIds = studentRows.map((student) => student.id);
   const gradeRows: Array<Record<string, unknown>> = [];
