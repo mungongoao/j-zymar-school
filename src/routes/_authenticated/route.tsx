@@ -16,9 +16,12 @@ import {
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async () => {
-    const { data, error } = await supabase.auth.getUser();
-    if (error || !data.user) throw redirect({ to: "/auth" });
-    return { user: data.user };
+    // getSession consulta a sessão persistida no dispositivo, sem exigir
+    // uma chamada de rede. useMe valida no servidor quando online e aplica
+    // a autorização offline temporária quando a rede estiver indisponível.
+    const { data, error } = await supabase.auth.getSession();
+    if (error || !data.session?.user) throw redirect({ to: "/auth" });
+    return { user: data.session.user };
   },
   component: Layout,
 });
