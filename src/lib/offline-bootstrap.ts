@@ -6,7 +6,7 @@ type Papel = "admin" | "pedagogico" | "professor" | "coordenador" | "encarregado
 type OfflineIdentity = {
   id: string;
   papeis: Papel[];
-  profile: Record<string, unknown> | null;
+  profile: { nome?: string; genero?: string | null; cargo_pretendido?: string; status?: string } | null;
 };
 
 /**
@@ -97,25 +97,37 @@ export async function bootstrapOfflineData(identity: OfflineIdentity): Promise<{
       }
     }
   } else {
-    const { data, error } = await supabase
-      .from("students")
-      .select("id,nome,genero,classe,turma,estado,idade")
-      .is("deleted_at", null)
-      .order("nome");
-    if (error) throw error;
-    studentRows = data ?? [];
-
     if (isTeacher && !isStaff && !isCoordinator) {
-      studentRows = studentRows.filter((student) =>
-        assignments.some((assignment) =>
-          (!assignment.turmas?.length || assignment.turmas.includes(student.turma))
-          && subjectRows.some((subject) =>
-            subject.id === assignment.subject_id && subject.classe === student.classe
-          )
-        )
-      );
+      // Aplicar as atribuições na própria consulta, sem descarregar alunos
+      // de outras turmas para os filtrar apenas no dispositivo.
+      const seen = new Set<number>();
+      for (const assignment of assignments) {
+        const subject = subjectRows.find((row) => row.id === assignment.subject_id);
+        if (!subject) continue;
+        let query = supabase
+          .from("students")
+          .select("id,nome,genero,classe,turma,estado,idade")
+          .eq("classe", subject.classe)
+          .is("deleted_at", null);
+        if (assignment.turmas?.length) query = query.in("turma", assignment.turmas);
+        const { data, error } = await query.order("nome");
+        if (error) throw error;
+        for (const student of data ?? []) {
+          if (!seen.has(student.id)) {
+            seen.add(student.id);
+            studentRows.push(student);
+          }
+        }
+      }
+    } else {
+      const { data, error } = await supabase
+        .from("students")
+        .select("id,nome,genero,classe,turma,estado,idade")
+        .is("deleted_at", null)
+        .order("nome");
+      if (error) throw error;
+      studentRows = data ?? [];
     }
-  }
 
   const studentIds = studentRows.map((student) => student.id);
   const gradeRows: Array<Record<string, unknown>> = [];
