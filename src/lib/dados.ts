@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Nota } from "./avaliacao";
+import { readOfflineSnapshot } from "@/lib/offline-storage";
 
 export type Papel = "admin" | "pedagogico" | "coordenador" | "professor" | "encarregado";
 
@@ -16,31 +17,78 @@ export function useMe() {
   return useQuery({
     queryKey: ["me"],
     queryFn: async () => {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user) return null;
-      const [{ data: profile }, { data: roles }] = await Promise.all([
-        supabase.from("profiles").select("*").eq("id", u.user.id).maybeSingle(),
-        supabase.from("user_roles").select("role").eq("user_id", u.user.id),
-      ]);
-      const papeis = (roles ?? []).map((r) => r.role as Papel);
-      const aprovado = profile?.status === "APROVADO" && !profile?.deleted_at;
-      const tem = (p: Papel) => aprovado && papeis.includes(p);
-      return {
-        id: u.user.id,
-        profile,
-        papeis,
-        aprovado,
-        isAdmin: tem("admin"),
-        isPedagogico: tem("pedagogico"),
-        isStaff: tem("admin") || tem("pedagogico"),
-        podeImprimirBoletim: tem("admin") || tem("pedagogico"),
-        podeLancarFaltas: tem("admin") || tem("coordenador"),
-        isProfessor: tem("professor"),
-        isCoordenador: tem("coordenador"),
-        podeExportarDocumentos: tem("admin") || tem("pedagogico"),
-        isEncarregado: tem("encarregado"),
-      };
+      // getSession lê a sessão persistida localmente; getUser valida-a no servidor.
+      const { data: sessionData } = await supabase.auth.getSession();
+      const sessionUser = sessionData.session?.user;
+      if (!sessionUser) return null;
+
+      try {
+        const { data: u, error: authError } = await supabase.auth.getUser();
+        if (authError) throw authError;
+        if (!u.user) return null;
+        const [{ data: profile, error: profileError }, { data: roles, error: rolesError }] = await Promise.all([
+          supabase.from("profiles").select("*").eq("id", u.user.id).maybeSingle(),
+          supabase.from("user_roles").select("role").eq("user_id", u.user.id),
+        ]);
+        if (profileError) throw profileError;
+        if (rolesError) throw rolesError;
+        const papeis = (roles ?? []).map((r) => r.role as Papel);
+        const aprovado = profile?.status === "APROVADO" && !profile?.deleted_at;
+        const tem = (p: Papel) => aprovado && papeis.includes(p);
+        return {
+          id: u.user.id,
+          profile,
+          papeis,
+          aprovado,
+          isAdmin: tem("admin"),
+          isPedagogico: tem("pedagogico"),
+          isStaff: tem("admin") || tem("pedagogico"),
+          podeImprimirBoletim: tem("admin") || tem("pedagogico"),
+          podeLancarFaltas: tem("admin") || tem("coordenador"),
+          isProfessor: tem("professor"),
+          isCoordenador: tem("coordenador"),
+          podeExportarDocumentos: tem("admin") || tem("pedagogico"),
+          isEncarregado: tem("encarregado"),
+        };
+      } catch (error) {
+        if (typeof navigator === "undefined" || navigator.onLine) throw error;
+        const cached = await readOfflineSnapshot<{
+          id: string;
+          papeis: Papel[];
+          profile: { nome?: string; genero?: string | null; cargo_pretendido?: string; status?: string } | null;
+          approved: boolean;
+          offlineLeaseExpiresAt: number;
+        }>(sessionUser.id, "identity");
+        if (
+          !cached ||
+          cached.data.id !== sessionUser.id ||
+          !cached.data.approved ||
+          cached.data.profile?.status !== "APROVADO" ||
+          cached.data.offlineLeaseExpiresAt < Date.now()
+        ) {
+          throw new Error("A sessão offline não está autorizada ou expirou. Ligue à Internet para validar o acesso.");
+        }
+        const papeis = cached.data.papeis;
+        const aprovado = true;
+        const tem = (p: Papel) => papeis.includes(p);
+        return {
+          id: sessionUser.id,
+          profile: cached.data.profile,
+          papeis,
+          aprovado,
+          isAdmin: tem("admin"),
+          isPedagogico: tem("pedagogico"),
+          isStaff: tem("admin") || tem("pedagogico"),
+          podeImprimirBoletim: tem("admin") || tem("pedagogico"),
+          podeLancarFaltas: tem("admin") || tem("coordenador"),
+          isProfessor: tem("professor"),
+          isCoordenador: tem("coordenador"),
+          podeExportarDocumentos: tem("admin") || tem("pedagogico"),
+          isEncarregado: tem("encarregado"),
+        };
+      }
     },
+    retry: false,
   });
 }
 
