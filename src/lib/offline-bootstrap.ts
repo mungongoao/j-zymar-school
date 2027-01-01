@@ -165,10 +165,13 @@ export async function bootstrapOfflineData(identity: OfflineIdentity): Promise<{
     }
   }
 
+  const approved = safeProfile?.status === "APROVADO";
   await saveOfflineSnapshot(identity.id, "identity", {
     id: identity.id,
     papeis: identity.papeis,
     profile: safeProfile,
+    approved,
+    offlineLeaseExpiresAt: approved ? Date.now() + 72 * 60 * 60 * 1000 : 0,
   });
   await saveOfflineSnapshot(identity.id, "assignments", assignments);
   await saveOfflineSnapshot(identity.id, "subjects", subjectRows);
