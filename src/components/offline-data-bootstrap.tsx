@@ -11,7 +11,7 @@ export function OfflineDataBootstrap({
 }: {
   userId: string;
   papeis: Papel[];
-  profile: Record<string, unknown> | null;
+  profile: { nome?: string; genero?: string | null; cargo_pretendido?: string; status?: string } | null;
 }) {
   const [state, setState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [counts, setCounts] = useState({ students: 0, subjects: 0, grades: 0 });
